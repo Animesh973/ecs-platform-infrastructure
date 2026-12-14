@@ -220,6 +220,23 @@ resource "aws_vpc_security_group_egress_rule" "prod_ecs_https" {
   ip_protocol       = "tcp"
 }
 
+# Allow ECS outbound traffic to MongoDB Atlas
+resource "aws_vpc_security_group_egress_rule" "dev_ecs_mongodb" {
+  security_group_id = aws_security_group.dev_ecs.id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 27017
+  to_port           = 27017
+  ip_protocol       = "tcp"
+}
+
+resource "aws_vpc_security_group_egress_rule" "prod_ecs_mongodb" {
+  security_group_id = aws_security_group.prod_ecs.id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 27017
+  to_port           = 27017
+  ip_protocol       = "tcp"
+}
+
 # Allow ECS outbound traffic to the database
 resource "aws_vpc_security_group_egress_rule" "dev_ecs_to_database" {
   security_group_id            = aws_security_group.dev_ecs.id
