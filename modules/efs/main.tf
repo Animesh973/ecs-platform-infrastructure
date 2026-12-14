@@ -17,13 +17,10 @@ resource "aws_efs_file_system" "this" {
 }
 
 resource "aws_efs_mount_target" "this" {
-  for_each = {
-    for index, subnet_id in var.private_subnet_ids :
-    index => subnet_id
-  }
+  for_each = toset(["0", "1"])
 
   file_system_id  = aws_efs_file_system.this.id
-  subnet_id       = each.value
+  subnet_id       = var.private_subnet_ids[tonumber(each.value)]
   security_groups = [var.efs_security_group_id]
 }
 

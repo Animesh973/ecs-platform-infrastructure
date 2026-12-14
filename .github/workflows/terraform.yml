@@ -58,9 +58,7 @@ jobs:
         run: terraform fmt -check -recursive
 
       - name: Terraform Init
-        run: |
-          terraform init -input=false \
-            -backend-config="key=ecs-platform/dev/terraform.tfstate"
+        run: terraform init -input=false
 
       - name: Terraform Validate
         run: terraform validate
@@ -104,9 +102,7 @@ jobs:
         uses: hashicorp/setup-terraform@v3
 
       - name: Terraform Init
-        run: |
-          terraform init -input=false \
-            -backend-config="key=ecs-platform/dev/terraform.tfstate"
+        run: terraform init -input=false
 
       - name: Download Dev plan
         uses: actions/download-artifact@v4
@@ -141,9 +137,7 @@ jobs:
         uses: hashicorp/setup-terraform@v3
 
       - name: Terraform Init
-        run: |
-          terraform init -input=false \
-            -backend-config="key=ecs-platform/prod/terraform.tfstate"
+        run: terraform init -input=false
 
       - name: Plan Prod
         run: |
@@ -184,9 +178,7 @@ jobs:
         uses: hashicorp/setup-terraform@v3
 
       - name: Terraform Init
-        run: |
-          terraform init -input=false \
-            -backend-config="key=ecs-platform/prod/terraform.tfstate"
+        run: terraform init -input=false
 
       - name: Download Prod plan
         uses: actions/download-artifact@v4
