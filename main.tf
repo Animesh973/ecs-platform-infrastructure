@@ -62,8 +62,7 @@ module "ecs" {
 
   execution_role_arns = module.iam.execution_role_arns
   task_role_arns      = module.iam.task_role_arns
-
-  target_group_arns = module.alb.target_group_arns
+  target_group_arns   = module.alb.target_group_arns
 
   efs_file_system_id   = module.efs.file_system_id
   efs_access_point_ids = module.efs.access_point_ids
