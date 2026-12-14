@@ -53,7 +53,9 @@ resource "aws_iam_role_policy" "execution_ssm" {
           "ssm:GetParameter",
           "ssm:GetParameters"
         ]
-        Resource = values(var.application_parameter_arns[each.key])
+        Resource = [
+          "arn:aws:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter/veridox/${each.key}/application/*"
+        ]
       },
       {
         Effect   = "Allow"

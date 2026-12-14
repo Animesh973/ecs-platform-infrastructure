@@ -15,15 +15,6 @@ module "security" {
   db_port  = 3306
 }
 
-module "application_config" {
-  source   = "./modules/application-config"
-  for_each = toset(["dev", "prod"])
-
-  project_name = var.project_name
-  environment  = each.key
-  parameters   = var.application_parameters[each.key]
-}
-
 module "ecr" {
   source       = "./modules/ecr"
   project_name = var.project_name
@@ -41,11 +32,6 @@ module "iam" {
   source = "./modules/iam"
 
   project_name = var.project_name
-
-  application_parameter_arns = {
-    for environment, config in module.application_config :
-    environment => config.parameter_arns
-  }
 
   efs_file_system_arn   = module.efs.file_system_arn
   efs_access_point_arns = module.efs.access_point_arns
@@ -81,11 +67,6 @@ module "ecs" {
 
   efs_file_system_id   = module.efs.file_system_id
   efs_access_point_ids = module.efs.access_point_ids
-
-  application_parameter_arns = {
-    for environment, config in module.application_config :
-    environment => config.parameter_arns
-  }
 
   app_port = 8081
 }

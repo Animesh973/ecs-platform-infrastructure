@@ -54,10 +54,6 @@ variable "efs_access_point_ids" {
   type        = map(string)
 }
 
-variable "application_parameter_arns" {
-  description = "SSM parameter ARNs for application configuration"
-  type        = map(map(string))
-}
 
 variable "app_port" {
   description = "Spring Boot application port"

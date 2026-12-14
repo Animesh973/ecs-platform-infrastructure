@@ -30,7 +30,6 @@ concurrency:
 
 env:
   DEPLOY_ENVIRONMENT: ${{ github.event.inputs.environment || 'dev' }}
-  TF_VAR_application_parameters: ${{ secrets.APPLICATION_PARAMETERS }}
 
 jobs:
   terraform:

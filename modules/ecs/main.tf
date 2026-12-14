@@ -86,59 +86,59 @@ resource "aws_ecs_task_definition" "app" {
       secrets = [
         {
           name      = "MONGODB_URI"
-          valueFrom = var.application_parameter_arns[each.key]["mongodb_uri"]
+          valueFrom = "/veridox/${each.key}/application/mongodb_uri"
         },
         {
           name      = "GROQ_API_KEY"
-          valueFrom = var.application_parameter_arns[each.key]["groq_api_key"]
+          valueFrom = "/veridox/${each.key}/application/groq_api_key"
         },
         {
           name      = "GROQ_BASE_URL"
-          valueFrom = var.application_parameter_arns[each.key]["groq_base_url"]
+          valueFrom = "/veridox/${each.key}/application/groq_base_url"
         },
         {
           name      = "GROQ_CHAT_MODEL"
-          valueFrom = var.application_parameter_arns[each.key]["groq_chat_model"]
+          valueFrom = "/veridox/${each.key}/application/groq_chat_model"
         },
         {
           name      = "GROQ_ANALYSIS_MODEL"
-          valueFrom = var.application_parameter_arns[each.key]["groq_analysis_model"]
+          valueFrom = "/veridox/${each.key}/application/groq_analysis_model"
         },
         {
           name      = "GROQ_TEMPERATURE"
-          valueFrom = var.application_parameter_arns[each.key]["groq_temperature"]
+          valueFrom = "/veridox/${each.key}/application/groq_temperature"
         },
         {
           name      = "GOOGLE_CLIENT_ID"
-          valueFrom = var.application_parameter_arns[each.key]["google_client_id"]
+          valueFrom = "/veridox/${each.key}/application/google_client_id"
         },
         {
           name      = "GOOGLE_CLIENT_SECRET"
-          valueFrom = var.application_parameter_arns[each.key]["google_client_secret"]
+          valueFrom = "/veridox/${each.key}/application/google_client_secret"
         },
         {
           name      = "JWT_SECRET"
-          valueFrom = var.application_parameter_arns[each.key]["jwt_secret"]
+          valueFrom = "/veridox/${each.key}/application/jwt_secret"
         },
         {
           name      = "JWT_EXPIRATION"
-          valueFrom = var.application_parameter_arns[each.key]["jwt_expiration"]
+          valueFrom = "/veridox/${each.key}/application/jwt_expiration"
         },
         {
           name      = "APP_FRONTEND_URL"
-          valueFrom = var.application_parameter_arns[each.key]["app_frontend_url"]
+          valueFrom = "/veridox/${each.key}/application/app_frontend_url"
         },
         {
           name      = "BREVO_API_KEY"
-          valueFrom = var.application_parameter_arns[each.key]["brevo_api_key"]
+          valueFrom = "/veridox/${each.key}/application/brevo_api_key"
         },
         {
           name      = "EMAIL_SENDER"
-          valueFrom = var.application_parameter_arns[each.key]["email_sender"]
+          valueFrom = "/veridox/${each.key}/application/email_sender"
         },
         {
           name      = "EMAIL_SENDER_NAME"
-          valueFrom = var.application_parameter_arns[each.key]["email_sender_name"]
+          valueFrom = "/veridox/${each.key}/application/email_sender_name"
         }
       ]
 
