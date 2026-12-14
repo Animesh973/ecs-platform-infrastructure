@@ -15,14 +15,40 @@ module "security" {
   db_port  = 3306
 }
 
+module "application_config" {
+  source   = "./modules/application-config"
+  for_each = toset(["dev", "prod"])
+
+  project_name = var.project_name
+  environment  = each.key
+  parameters   = var.application_parameters[each.key]
+}
+
 module "ecr" {
   source       = "./modules/ecr"
   project_name = var.project_name
 }
 
+module "efs" {
+  source = "./modules/efs"
+
+  project_name          = var.project_name
+  private_subnet_ids    = module.vpc.private_subnet_ids
+  efs_security_group_id = module.security.efs_sg_id
+}
+
 module "iam" {
-  source       = "./modules/iam"
+  source = "./modules/iam"
+
   project_name = var.project_name
+
+  application_parameter_arns = {
+    for environment, config in module.application_config :
+    environment => config.parameter_arns
+  }
+
+  efs_file_system_arn   = module.efs.file_system_arn
+  efs_access_point_arns = module.efs.access_point_arns
 }
 module "alb" {
   source = "./modules/alb"
@@ -52,6 +78,14 @@ module "ecs" {
   task_role_arns      = module.iam.task_role_arns
 
   target_group_arns = module.alb.target_group_arns
+
+  efs_file_system_id   = module.efs.file_system_id
+  efs_access_point_ids = module.efs.access_point_ids
+
+  application_parameter_arns = {
+    for environment, config in module.application_config :
+    environment => config.parameter_arns
+  }
 
   app_port = 8081
 }
@@ -103,4 +137,10 @@ module "notifications" {
 
   project_name = var.project_name
   alert_email  = var.alert_email
+}
+
+module "patch_management" {
+  source = "./modules/patch-management"
+
+  project_name = var.project_name
 }

@@ -39,6 +39,12 @@ resource "aws_lb_target_group" "app" {
   target_type = "ip"
   vpc_id      = var.vpc_id
 
+  stickiness {
+    enabled         = true
+    type            = "lb_cookie"
+    cookie_duration = 86400
+  }
+
   health_check {
     enabled             = true
     path                = "/actuator/health"

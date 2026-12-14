@@ -40,6 +40,20 @@ resource "aws_ecs_task_definition" "app" {
   execution_role_arn = var.execution_role_arns[each.key]
   task_role_arn      = var.task_role_arns[each.key]
 
+  volume {
+    name = "pdf-storage"
+
+    efs_volume_configuration {
+      file_system_id     = var.efs_file_system_id
+      transit_encryption = "ENABLED"
+
+      authorization_config {
+        access_point_id = var.efs_access_point_ids[each.key]
+        iam             = "ENABLED"
+      }
+    }
+  }
+
   container_definitions = jsonencode([
     {
       name      = "${var.project_name}-container"
@@ -58,6 +72,81 @@ resource "aws_ecs_task_definition" "app" {
         {
           name  = "SERVER_PORT"
           value = tostring(var.app_port)
+        },
+        {
+          name  = "PDF_STORAGE_PATH"
+          value = "/mnt/veridox/pdfs"
+        },
+        {
+          name  = "TESSDATA_PATH"
+          value = "/app/tessdata"
+        }
+      ]
+
+      secrets = [
+        {
+          name      = "MONGODB_URI"
+          valueFrom = var.application_parameter_arns[each.key]["mongodb_uri"]
+        },
+        {
+          name      = "GROQ_API_KEY"
+          valueFrom = var.application_parameter_arns[each.key]["groq_api_key"]
+        },
+        {
+          name      = "GROQ_BASE_URL"
+          valueFrom = var.application_parameter_arns[each.key]["groq_base_url"]
+        },
+        {
+          name      = "GROQ_CHAT_MODEL"
+          valueFrom = var.application_parameter_arns[each.key]["groq_chat_model"]
+        },
+        {
+          name      = "GROQ_ANALYSIS_MODEL"
+          valueFrom = var.application_parameter_arns[each.key]["groq_analysis_model"]
+        },
+        {
+          name      = "GROQ_TEMPERATURE"
+          valueFrom = var.application_parameter_arns[each.key]["groq_temperature"]
+        },
+        {
+          name      = "GOOGLE_CLIENT_ID"
+          valueFrom = var.application_parameter_arns[each.key]["google_client_id"]
+        },
+        {
+          name      = "GOOGLE_CLIENT_SECRET"
+          valueFrom = var.application_parameter_arns[each.key]["google_client_secret"]
+        },
+        {
+          name      = "JWT_SECRET"
+          valueFrom = var.application_parameter_arns[each.key]["jwt_secret"]
+        },
+        {
+          name      = "JWT_EXPIRATION"
+          valueFrom = var.application_parameter_arns[each.key]["jwt_expiration"]
+        },
+        {
+          name      = "APP_FRONTEND_URL"
+          valueFrom = var.application_parameter_arns[each.key]["app_frontend_url"]
+        },
+        {
+          name      = "BREVO_API_KEY"
+          valueFrom = var.application_parameter_arns[each.key]["brevo_api_key"]
+        },
+        {
+          name      = "EMAIL_SENDER"
+          valueFrom = var.application_parameter_arns[each.key]["email_sender"]
+        },
+        {
+          name      = "EMAIL_SENDER_NAME"
+          valueFrom = var.application_parameter_arns[each.key]["email_sender_name"]
+        }
+      ]
+
+      mountPoints = [
+        {
+          sourceVolume  = "pdf-storage"
+          containerPath = "/mnt/veridox/pdfs"
+          readOnly      = false
         }
       ]
 

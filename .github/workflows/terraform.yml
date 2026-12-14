@@ -11,17 +11,31 @@ on:
       - main
 
   workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to deploy
+        required: true
+        type: choice
+        options:
+          - dev
+          - prod
+        default: dev
 
 permissions:
   contents: read
 
 concurrency:
-  group: terraform-infrastructure
+  group: terraform-${{ github.event.inputs.environment || 'dev' }}
   cancel-in-progress: false
+
+env:
+  DEPLOY_ENVIRONMENT: ${{ github.event.inputs.environment || 'dev' }}
+  TF_VAR_application_parameters: ${{ secrets.APPLICATION_PARAMETERS }}
 
 jobs:
   terraform:
-    name: Terraform Deployment
+    name: Terraform ${{ github.event.inputs.environment || 'dev' }} Deployment
+    environment: ${{ github.event.inputs.environment || 'dev' }}
     runs-on: ubuntu-latest
 
     defaults:
@@ -51,17 +65,36 @@ jobs:
 
       # 5. Initialize Terraform
       - name: Terraform Init
-        run: terraform init -input=false
+        run: |
+          terraform init -input=false \
+            -backend-config="key=ecs-platform/${DEPLOY_ENVIRONMENT}/terraform.tfstate"
 
       # 6. Validate Terraform configuration
       - name: Terraform Validate
         run: terraform validate
 
-      # 7. Generate Terraform plan
-      - name: Terraform Plan
-        run: terraform plan -input=false -no-color -var-file="environments/dev.tfvars"
+      # 7. Generate the Dev Terraform plan
+      - name: Dev Plan
+        if: github.event_name != 'workflow_dispatch' || github.event.inputs.environment == 'dev'
+        run: |
+          terraform plan -input=false -no-color \
+            -var-file="environments/dev.tfvars" \
+            -out="tfplan-dev"
 
-      # 8. Apply infrastructure only after changes reach main
-      - name: Terraform Apply
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: terraform apply -input=false -auto-approve -var-file="environments/dev.tfvars"
+      # 8. Generate the Prod Terraform plan
+      - name: Prod Plan
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'
+        run: |
+          terraform plan -input=false -no-color \
+            -var-file="environments/prod.tfvars" \
+            -out="tfplan-prod"
+
+      # 9. Apply Dev after changes reach main or during a manual Dev run
+      - name: Dev Apply
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'dev')
+        run: terraform apply -input=false -auto-approve "tfplan-dev"
+
+      # 10. Apply Prod only during a manual Prod run
+      - name: Prod Apply
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'
+        run: terraform apply -input=false -auto-approve "tfplan-prod"
