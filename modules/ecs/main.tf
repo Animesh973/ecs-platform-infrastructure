@@ -167,12 +167,12 @@ resource "aws_ecs_task_definition" "app" {
 resource "aws_ecs_service" "app" {
   for_each = local.environments
 
-  name            = "${var.project_name}-${each.key}-service"
-  cluster         = aws_ecs_cluster.app[each.key].id
-  task_definition = aws_ecs_task_definition.app[each.key].arn
+  name                   = "${var.project_name}-${each.key}-service"
+  cluster                = aws_ecs_cluster.app[each.key].id
+  task_definition        = aws_ecs_task_definition.app[each.key].arn
   enable_execute_command = true
-  desired_count = var.desired_counts[each.key]
-  launch_type   = "FARGATE"
+  desired_count          = var.desired_counts[each.key]
+  launch_type            = "FARGATE"
 
   platform_version = "LATEST"
 
