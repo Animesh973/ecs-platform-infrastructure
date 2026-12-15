@@ -170,7 +170,7 @@ resource "aws_ecs_service" "app" {
   name            = "${var.project_name}-${each.key}-service"
   cluster         = aws_ecs_cluster.app[each.key].id
   task_definition = aws_ecs_task_definition.app[each.key].arn
-
+  enable_execute_command = true
   desired_count = var.desired_counts[each.key]
   launch_type   = "FARGATE"
 

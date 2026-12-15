@@ -94,7 +94,17 @@ resource "aws_iam_role_policy" "task_efs" {
           var.efs_file_system_arn,
           var.efs_access_point_arns[each.key]
         ]
-      }
+      },
+      {
+    Effect = "Allow"
+    Action = [
+      "ssmmessages:CreateControlChannel",
+      "ssmmessages:CreateDataChannel",
+      "ssmmessages:OpenControlChannel",
+      "ssmmessages:OpenDataChannel"
+    ]
+    Resource = "*"
+  }
     ]
   })
 }
