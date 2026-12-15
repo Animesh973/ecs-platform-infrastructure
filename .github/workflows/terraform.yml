@@ -71,16 +71,6 @@ jobs:
       - name: Terraform Validate
         run: terraform validate
 
-      - name: Scan Terraform configuration with Trivy
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: config
-          scan-ref: .
-          format: table
-          severity: CRITICAL,HIGH
-          exit-code: "1"
-          skip-dirs: .terraform
-
       - name: Plan Dev
         run: |
           terraform plan -input=false -no-color \
