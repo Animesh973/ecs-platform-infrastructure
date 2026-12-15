@@ -11,8 +11,16 @@ on:
 
   workflow_dispatch:
     inputs:
+      action:
+        description: Terraform action
+        required: true
+        type: choice
+        options:
+          - apply
+          - destroy
+        default: apply
       environment:
-        description: Environment to deploy
+        description: Environment to apply or destroy
         required: true
         type: choice
         options:
@@ -33,7 +41,7 @@ env:
 jobs:
   plan-dev:
     name: Plan DEV
-    if: github.event_name != 'workflow_dispatch' || github.event.inputs.environment == 'dev'
+    if: github.event_name != 'workflow_dispatch' || (github.event.inputs.action == 'apply' && github.event.inputs.environment == 'dev')
     runs-on: ubuntu-latest
 
     defaults:
@@ -63,6 +71,16 @@ jobs:
       - name: Terraform Validate
         run: terraform validate
 
+      - name: Scan Terraform configuration with Trivy
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          scan-type: config
+          scan-ref: .
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+          skip-dirs: .terraform
+
       - name: Plan Dev
         run: |
           terraform plan -input=false -no-color \
@@ -79,7 +97,7 @@ jobs:
   apply-dev:
     name: Apply DEV
     needs: plan-dev
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'dev')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'apply' && github.event.inputs.environment == 'dev')
     environment: dev
     runs-on: ubuntu-latest
 
@@ -115,7 +133,7 @@ jobs:
   plan-prod:
     name: Plan PROD
     needs: apply-dev
-    if: always() && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'))
+    if: always() && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'apply' && github.event.inputs.environment == 'prod'))
     runs-on: ubuntu-latest
 
     defaults:
@@ -155,7 +173,7 @@ jobs:
   apply-prod:
     name: Apply PROD
     needs: plan-prod
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'apply' && github.event.inputs.environment == 'prod')
     environment: prod
     runs-on: ubuntu-latest
 
@@ -187,3 +205,125 @@ jobs:
 
       - name: Apply Prod
         run: terraform apply -input=false -auto-approve "tfplan-prod"
+
+  destroy-dev:
+    name: Destroy DEV
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'destroy' && github.event.inputs.environment == 'dev'
+    environment: dev
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: .
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init
+        run: terraform init -input=false
+
+      - name: Destroy Dev
+        run: |
+          terraform destroy -input=false -auto-approve \
+            -var-file="environments/dev.tfvars"
+
+  destroy-prod:
+    name: Destroy PROD
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'destroy' && github.event.inputs.environment == 'prod'
+    environment: prod
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: .
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init
+        run: terraform init -input=false
+
+      - name: Destroy Prod
+        run: |
+          terraform destroy -input=false -auto-approve \
+            -var-file="environments/prod.tfvars"
+
+  dispatch-app-dev:
+    name: Trigger DEV application pipeline
+    needs: apply-dev
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'apply' && github.event.inputs.environment == 'dev')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Dispatch DEV application workflow
+        env:
+          APPLICATION_REPOSITORY: ${{ vars.APPLICATION_REPOSITORY }}
+          APPLICATION_DISPATCH_TOKEN: ${{ secrets.APPLICATION_DISPATCH_TOKEN }}
+        run: |
+          test -n "$APPLICATION_REPOSITORY"
+          test -n "$APPLICATION_DISPATCH_TOKEN"
+
+          payload="$(
+            jq -n \
+              --arg environment "dev" \
+              '{event_type:"platform-ready", client_payload:{environment:$environment}}'
+          )"
+
+          curl --fail-with-body \
+            --request POST \
+            --header "Accept: application/vnd.github+json" \
+            --header "Authorization: Bearer ${APPLICATION_DISPATCH_TOKEN}" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            --url "https://api.github.com/repos/${APPLICATION_REPOSITORY}/dispatches" \
+            --data "$payload"
+
+  dispatch-app-prod:
+    name: Trigger PROD application pipeline
+    needs: apply-prod
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'apply' && github.event.inputs.environment == 'prod')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Dispatch PROD application workflow
+        env:
+          APPLICATION_REPOSITORY: ${{ vars.APPLICATION_REPOSITORY }}
+          APPLICATION_DISPATCH_TOKEN: ${{ secrets.APPLICATION_DISPATCH_TOKEN }}
+        run: |
+          test -n "$APPLICATION_REPOSITORY"
+          test -n "$APPLICATION_DISPATCH_TOKEN"
+
+          payload="$(
+            jq -n \
+              --arg environment "prod" \
+              '{event_type:"platform-ready", client_payload:{environment:$environment}}'
+          )"
+
+          curl --fail-with-body \
+            --request POST \
+            --header "Accept: application/vnd.github+json" \
+            --header "Authorization: Bearer ${APPLICATION_DISPATCH_TOKEN}" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            --url "https://api.github.com/repos/${APPLICATION_REPOSITORY}/dispatches" \
+            --data "$payload"
