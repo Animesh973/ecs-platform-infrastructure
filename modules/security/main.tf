@@ -5,9 +5,6 @@ resource "aws_security_group" "dev_alb" {
   description = "Allow public traffic to Dev ALB"
   vpc_id      = var.vpc_id
 
-  ingress = []
-  egress  = []
-
   tags = {
     Name        = "veridox-dev-alb-sg"
     Environment = "dev"
@@ -19,9 +16,6 @@ resource "aws_security_group" "prod_alb" {
   name        = "veridox-prod-alb-sg"
   description = "Allow public traffic to Prod ALB"
   vpc_id      = var.vpc_id
-
-  ingress = []
-  egress  = []
 
   tags = {
     Name        = "veridox-prod-alb-sg"
@@ -35,9 +29,6 @@ resource "aws_security_group" "dev_ecs" {
   description = "Allow traffic only from Dev ALB"
   vpc_id      = var.vpc_id
 
-  ingress = []
-  egress  = []
-
   tags = {
     Name        = "veridox-dev-ecs-sg"
     Environment = "dev"
@@ -49,9 +40,6 @@ resource "aws_security_group" "prod_ecs" {
   name        = "veridox-prod-ecs-sg"
   description = "Allow traffic only from Prod ALB"
   vpc_id      = var.vpc_id
-
-  ingress = []
-  egress  = []
 
   tags = {
     Name        = "veridox-prod-ecs-sg"
@@ -65,9 +53,6 @@ resource "aws_security_group" "ssm_endpoint" {
   description = "Allow ECS tasks to reach the SSM interface endpoint"
   vpc_id      = var.vpc_id
 
-  ingress = []
-  egress  = []
-
   tags = {
     Name = "veridox-ssm-endpoint-sg"
   }
@@ -79,9 +64,6 @@ resource "aws_security_group" "database" {
   description = "Allow database access from ECS tasks"
   vpc_id      = var.vpc_id
 
-  ingress = []
-  egress  = []
-
   tags = {
     Name = "veridox-database-sg"
   }
@@ -92,9 +74,6 @@ resource "aws_security_group" "efs" {
   name        = "veridox-efs-sg"
   description = "Allow NFS access from ECS tasks"
   vpc_id      = var.vpc_id
-
-  ingress = []
-  egress  = []
 
   tags = {
     Name = "veridox-efs-sg"
