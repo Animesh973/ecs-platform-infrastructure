@@ -23,6 +23,10 @@ output "nat_gateway_id" {
   value = module.vpc.nat_gateway_id
 }
 
+output "ssm_vpc_endpoint_id" {
+  value = aws_vpc_endpoint.ssm.id
+}
+
 output "dev_alb_sg_id" {
   value = module.security.dev_alb_sg_id
 }

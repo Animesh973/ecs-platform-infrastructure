@@ -15,6 +15,19 @@ module "security" {
   db_port  = 3306
 }
 
+resource "aws_vpc_endpoint" "ssm" {
+  vpc_id              = module.vpc.vpc_id
+  service_name        = "com.amazonaws.${var.aws_region}.ssm"
+  vpc_endpoint_type   = "Interface"
+  private_dns_enabled = true
+  subnet_ids          = module.vpc.private_subnet_ids
+  security_group_ids  = [module.security.ssm_endpoint_sg_id]
+
+  tags = {
+    Name = "${var.project_name}-ssm-endpoint"
+  }
+}
+
 module "ecr" {
   source       = "./modules/ecr"
   project_name = var.project_name

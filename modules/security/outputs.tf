@@ -15,6 +15,10 @@ output "prod_ecs_sg_id" {
   value = aws_security_group.prod_ecs.id
 }
 
+output "ssm_endpoint_sg_id" {
+  value = aws_security_group.ssm_endpoint.id
+}
+
 output "database_sg_id" {
   value = aws_security_group.database.id
 }

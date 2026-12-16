@@ -59,6 +59,20 @@ resource "aws_security_group" "prod_ecs" {
   }
 }
 
+# SSM interface endpoint security group
+resource "aws_security_group" "ssm_endpoint" {
+  name        = "veridox-ssm-endpoint-sg"
+  description = "Allow ECS tasks to reach the SSM interface endpoint"
+  vpc_id      = var.vpc_id
+
+  ingress = []
+  egress  = []
+
+  tags = {
+    Name = "veridox-ssm-endpoint-sg"
+  }
+}
+
 # Database Security Group
 resource "aws_security_group" "database" {
   name        = "veridox-database-sg"
@@ -218,6 +232,23 @@ resource "aws_vpc_security_group_egress_rule" "prod_ecs_https" {
   from_port         = 443
   to_port           = 443
   ip_protocol       = "tcp"
+}
+
+# Allow ECS tasks to access the SSM interface endpoint over HTTPS
+resource "aws_vpc_security_group_ingress_rule" "ssm_endpoint_from_dev_ecs" {
+  security_group_id            = aws_security_group.ssm_endpoint.id
+  referenced_security_group_id = aws_security_group.dev_ecs.id
+  from_port                    = 443
+  to_port                      = 443
+  ip_protocol                  = "tcp"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "ssm_endpoint_from_prod_ecs" {
+  security_group_id            = aws_security_group.ssm_endpoint.id
+  referenced_security_group_id = aws_security_group.prod_ecs.id
+  from_port                    = 443
+  to_port                      = 443
+  ip_protocol                  = "tcp"
 }
 
 # Allow ECS outbound traffic to MongoDB Atlas
