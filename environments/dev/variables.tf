@@ -31,6 +31,3 @@ variable "desired_capacity" {
 variable "max_capacity" {
   type = number
 }
-variable "sns_topic_arn"{
-  type = string
-}
