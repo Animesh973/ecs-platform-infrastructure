@@ -12,6 +12,7 @@ module "iam" {
   source = "../../modules/iam"
 
   project_name          = var.project_name
+  environment           = var.environment
   efs_file_system_arn   = data.terraform_remote_state.shared.outputs.efs_file_system_arn
   efs_access_point_arns = data.terraform_remote_state.shared.outputs.efs_access_point_arns
 }
@@ -20,6 +21,7 @@ module "alb" {
   source = "../../modules/alb"
 
   project_name      = var.project_name
+  environment       = var.environment
   vpc_id            = data.terraform_remote_state.shared.outputs.vpc_id
   public_subnet_ids = data.terraform_remote_state.shared.outputs.public_subnet_ids
   dev_alb_sg_id     = data.terraform_remote_state.shared.outputs.dev_alb_sg_id
@@ -59,7 +61,8 @@ module "ec2_asg" {
 module "autoscaling" {
   source = "../../modules/auto-scaling"
 
-  asg_names = module.ec2_asg.asg_names
+  environment = var.environment
+  asg_names   = module.ec2_asg.asg_names
   alb_resource_labels = {
     (var.environment) = "${module.alb.alb_arn_suffixes[var.environment]}/${module.alb.target_group_arn_suffixes[var.environment]}"
   }
