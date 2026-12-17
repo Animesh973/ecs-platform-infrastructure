@@ -19,6 +19,10 @@ for attempt in 1 2 3 4 5; do
   echo "Waiting for EFS mount target (attempt $attempt)..."
   sleep 5
 done
+if ! mountpoint -q /mnt/veridox/pdfs; then
+  echo "EFS PDF storage did not mount; refusing to start the application on local disk." >&2
+  exit 1
+fi
 chown -R 1000:1000 /mnt/veridox/pdfs
 
 # 2. Write production Docker Compose stack (bridge network 'veridox')

@@ -3,6 +3,11 @@ variable "project_name" {
   type        = string
 }
 
+variable "environment" {
+  description = "Environment managed by this Auto Scaling Group module instance"
+  type        = string
+}
+
 variable "aws_region" {
   description = "AWS region"
   type        = string
@@ -77,7 +82,7 @@ variable "min_capacity" {
   type        = map(number)
   default = {
     dev  = 1
-    prod = 1
+    prod = 2
   }
 }
 
@@ -95,6 +100,6 @@ variable "desired_capacity" {
   type        = map(number)
   default = {
     dev  = 1
-    prod = 1
+    prod = 2
   }
 }

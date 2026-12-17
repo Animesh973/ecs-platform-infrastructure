@@ -1,5 +1,5 @@
 locals {
-  environments = toset(["dev", "prod"])
+  environments = toset([var.environment])
 }
 
 # Automatically scale EC2 instances based on average CPU utilization

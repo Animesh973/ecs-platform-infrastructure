@@ -33,6 +33,14 @@ output "ssm_vpc_endpoint_id" {
   value = aws_vpc_endpoint.ssm.id
 }
 
+output "ssm_messages_vpc_endpoint_id" {
+  value = aws_vpc_endpoint.ssm_messages.id
+}
+
+output "ec2_messages_vpc_endpoint_id" {
+  value = aws_vpc_endpoint.ec2_messages.id
+}
+
 output "dev_alb_sg_id" {
   value = module.security.dev_alb_sg_id
 }
@@ -53,6 +61,22 @@ output "efs_sg_id" {
   value = module.security.efs_sg_id
 }
 
+output "efs_file_system_id" {
+  value = module.efs.file_system_id
+}
+
+output "efs_file_system_arn" {
+  value = module.efs.file_system_arn
+}
+
+output "efs_access_point_ids" {
+  value = module.efs.access_point_ids
+}
+
+output "efs_access_point_arns" {
+  value = module.efs.access_point_arns
+}
+
 output "frontend_ecr_repository_url" {
   value = module.ecr.frontend_repository_url
 }
@@ -61,20 +85,12 @@ output "backend_ecr_repository_url" {
   value = module.ecr.backend_repository_url
 }
 
-output "ec2_app_role_arns" {
-  value = module.iam.ec2_app_role_arns
+output "patch_group" {
+  value = module.patch_management.patch_group
 }
 
-output "ec2_app_instance_profile_names" {
-  value = module.iam.ec2_app_instance_profile_names
-}
-
-output "alb_dns_names" {
-  value = module.alb.alb_dns_names
-}
-
-output "target_group_arns" {
-  value = module.alb.target_group_arns
+output "sns_topic_arn" {
+  value = module.notifications.topic_arn
 }
 
 output "golden_ami_id" {
@@ -83,12 +99,4 @@ output "golden_ami_id" {
 
 output "image_pipeline_arn" {
   value = module.ami_builder.image_pipeline_arn
-}
-
-output "asg_names" {
-  value = module.ec2_asg.asg_names
-}
-
-output "launch_template_ids" {
-  value = module.ec2_asg.launch_template_ids
 }

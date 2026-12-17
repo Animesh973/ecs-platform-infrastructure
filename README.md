@@ -1,0 +1,35 @@
+# Veridox Terraform ownership and deployment
+
+The root Terraform configuration owns shared resources only: the VPC and subnets,
+security groups, SSM endpoints, ECR repositories, EFS/access points, Golden AMI
+builder, patch management, and alert topic. Its existing S3 state key remains
+`ecs-platform/terraform.tfstate`.
+
+The `environments/dev` and `environments/prod` roots each own only that
+environment's ALB, app IAM role, launch template/ASG, scaling policies,
+deployment parameters, and monitoring. Their state keys are
+`ecs-platform/dev.tfstate` and `ecs-platform/prod.tfstate`; each reads shared
+outputs through `terraform_remote_state`. Do not run both environment configs
+against the same key or put environment resources back into the shared root.
+
+The legacy shared state was empty when inspected, so no Terraform state move is
+currently required. If a non-empty state is discovered before the first apply,
+stop and inventory it before applying: keep shared resource addresses in the
+shared state and move each environment's existing `module.alb`,
+`module.iam`, `module.ec2_asg`, `module.autoscaling`, and
+`module.monitoring` instances into that environment's state with
+`terraform state mv` between backed-up state files. Verify the source and
+destination `terraform state list` results and plans before any apply; never
+apply the old combined configuration after splitting ownership.
+
+For a new deployment, dispatch this workflow once with `shared` first so its
+outputs exist. Then run `dev` as needed. `push` and pull requests only operate
+on dev (pull requests only plan). Production is planned/applied only by an
+explicit `workflow_dispatch` selecting `prod`; the apply job uses the GitHub
+`prod` environment and waits for its required reviewers.
+
+Production starts with two active app instances in the private subnets, uses
+the same Golden AMI via its launch template, and can scale to five instances.
+The instances mount the production EFS access point at `/mnt/veridox/pdfs`;
+dev mounts its separate access point. The local MongoDB Compose service is
+profile-gated and is not started by the EC2 bootstrap.

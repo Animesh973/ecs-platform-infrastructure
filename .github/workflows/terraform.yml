@@ -11,19 +11,12 @@ on:
 
   workflow_dispatch:
     inputs:
-      action:
-        description: Terraform action
-        required: true
-        type: choice
-        options:
-          - apply
-          - destroy
-        default: apply
       environment:
-        description: Environment to apply or destroy
+        description: Infrastructure scope to apply
         required: true
         type: choice
         options:
+          - shared
           - dev
           - prod
         default: dev
@@ -32,17 +25,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: terraform-${{ github.event.inputs.environment || 'dev' }}
+  group: terraform-platform-${{ github.repository }}
   cancel-in-progress: false
 
 env:
   AWS_REGION: ap-southeast-2
 
 jobs:
-  plan-dev:
-    name: Plan DEV
-    if: github.event_name != 'workflow_dispatch' || (github.event.inputs.action == 'apply' && github.event.inputs.environment == 'dev')
-    runs-on: [self-hosted, linux, x64, terraform, docker]
+  plan-shared:
+    name: Plan SHARED
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'shared'
+    runs-on: ubuntu-latest
 
     defaults:
       run:
@@ -71,26 +64,99 @@ jobs:
       - name: Terraform Validate
         run: terraform validate
 
-      - name: Terraform Test
-        run: terraform test
+      - name: Plan Shared
+        run: terraform plan -input=false -no-color -var-file="environments/shared.tfvars" -out="tfplan-shared"
+
+      - name: Upload Shared plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-shared
+          path: tfplan-shared
+          if-no-files-found: error
+
+  apply-shared:
+    name: Apply SHARED
+    needs: plan-shared
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'shared'
+    environment: shared
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: .
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init
+        run: terraform init -input=false
+
+      - name: Download Shared plan
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan-shared
+          path: .
+
+      - name: Apply Shared
+        run: terraform apply -input=false -auto-approve "tfplan-shared"
+
+  plan-dev:
+    name: Plan DEV
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'dev')
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: .
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Format
+        run: terraform fmt -check -recursive
+
+      - name: Terraform Init
+        run: terraform -chdir=environments/dev init -input=false
+
+      - name: Terraform Validate
+        run: terraform -chdir=environments/dev validate
 
       - name: Plan Dev
-        run: |
-          terraform plan -input=false -no-color \
-            -var-file="environments/dev.tfvars" \
-            -out="tfplan-dev"
+        run: terraform -chdir=environments/dev plan -input=false -no-color -var-file="../dev.tfvars" -out="tfplan-dev"
 
       - name: Upload Dev plan
         uses: actions/upload-artifact@v4
         with:
           name: tfplan-dev
-          path: tfplan-dev
+          path: environments/dev/tfplan-dev
           if-no-files-found: error
 
   apply-dev:
     name: Apply DEV
     needs: plan-dev
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'apply' && github.event.inputs.environment == 'dev')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'dev')
     environment: dev
     runs-on: ubuntu-latest
 
@@ -113,20 +179,20 @@ jobs:
         uses: hashicorp/setup-terraform@v3
 
       - name: Terraform Init
-        run: terraform init -input=false
+        run: terraform -chdir=environments/dev init -input=false
 
       - name: Download Dev plan
         uses: actions/download-artifact@v4
         with:
           name: tfplan-dev
+          path: environments/dev
 
       - name: Apply Dev
-        run: terraform apply -input=false -auto-approve "tfplan-dev"
+        run: terraform -chdir=environments/dev apply -input=false -auto-approve "tfplan-dev"
 
   plan-prod:
     name: Plan PROD
-    needs: apply-dev
-    if: always() && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'apply' && github.event.inputs.environment == 'prod'))
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'
     runs-on: ubuntu-latest
 
     defaults:
@@ -147,26 +213,29 @@ jobs:
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
 
+      - name: Terraform Format
+        run: terraform fmt -check -recursive
+
       - name: Terraform Init
-        run: terraform init -input=false
+        run: terraform -chdir=environments/prod init -input=false
+
+      - name: Terraform Validate
+        run: terraform -chdir=environments/prod validate
 
       - name: Plan Prod
-        run: |
-          terraform plan -input=false -no-color \
-            -var-file="environments/prod.tfvars" \
-            -out="tfplan-prod"
+        run: terraform -chdir=environments/prod plan -input=false -no-color -var-file="../prod.tfvars" -out="tfplan-prod"
 
       - name: Upload Prod plan
         uses: actions/upload-artifact@v4
         with:
           name: tfplan-prod
-          path: tfplan-prod
+          path: environments/prod/tfplan-prod
           if-no-files-found: error
 
   apply-prod:
     name: Apply PROD
     needs: plan-prod
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'apply' && github.event.inputs.environment == 'prod')
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'
     environment: prod
     runs-on: ubuntu-latest
 
@@ -189,84 +258,21 @@ jobs:
         uses: hashicorp/setup-terraform@v3
 
       - name: Terraform Init
-        run: terraform init -input=false
+        run: terraform -chdir=environments/prod init -input=false
 
       - name: Download Prod plan
         uses: actions/download-artifact@v4
         with:
           name: tfplan-prod
+          path: environments/prod
 
       - name: Apply Prod
-        run: terraform apply -input=false -auto-approve "tfplan-prod"
-
-  destroy-dev:
-    name: Destroy DEV
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'destroy' && github.event.inputs.environment == 'dev'
-    environment: dev
-    runs-on: ubuntu-latest
-
-    defaults:
-      run:
-        working-directory: .
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-
-      - name: Terraform Init
-        run: terraform init -input=false
-
-      - name: Destroy Dev
-        run: |
-          terraform destroy -input=false -auto-approve \
-            -var-file="environments/dev.tfvars"
-
-  destroy-prod:
-    name: Destroy PROD
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'destroy' && github.event.inputs.environment == 'prod'
-    environment: prod
-    runs-on: ubuntu-latest
-
-    defaults:
-      run:
-        working-directory: .
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-
-      - name: Terraform Init
-        run: terraform init -input=false
-
-      - name: Destroy Prod
-        run: |
-          terraform destroy -input=false -auto-approve \
-            -var-file="environments/prod.tfvars"
+        run: terraform -chdir=environments/prod apply -input=false -auto-approve "tfplan-prod"
 
   dispatch-app-dev:
     name: Trigger DEV application pipeline
     needs: apply-dev
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'apply' && github.event.inputs.environment == 'dev')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'dev')
     runs-on: ubuntu-latest
 
     steps:
@@ -295,7 +301,7 @@ jobs:
   dispatch-app-prod:
     name: Trigger PROD application pipeline
     needs: apply-prod
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'apply' && github.event.inputs.environment == 'prod')
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'
     runs-on: ubuntu-latest
 
     steps:

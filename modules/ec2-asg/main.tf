@@ -1,10 +1,7 @@
 locals {
   environments = {
-    dev = {
-      security_group_id = var.dev_app_sg_id
-    }
-    prod = {
-      security_group_id = var.prod_app_sg_id
+    (var.environment) = {
+      security_group_id = var.environment == "dev" ? var.dev_app_sg_id : var.prod_app_sg_id
     }
   }
 
@@ -112,7 +109,7 @@ resource "aws_launch_template" "app" {
   }
 }
 
-# Auto Scaling Groups (starts with 1 instance and scales automatically)
+# Environment-specific Auto Scaling Group starts at its configured capacity.
 resource "aws_autoscaling_group" "app" {
   for_each = local.environments
 

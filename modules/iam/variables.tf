@@ -3,6 +3,11 @@ variable "project_name" {
   type        = string
 }
 
+variable "environment" {
+  description = "Environment managed by this IAM module instance"
+  type        = string
+}
+
 variable "efs_file_system_arn" {
   description = "EFS file system ARN"
   type        = string

@@ -1,5 +1,5 @@
 locals {
-  environments = toset(["dev", "prod"])
+  environments = toset([var.environment])
 }
 
 data "aws_caller_identity" "current" {}

@@ -3,6 +3,11 @@ variable "asg_names" {
   type        = map(string)
 }
 
+variable "environment" {
+  description = "Environment managed by this scaling module instance"
+  type        = string
+}
+
 variable "cpu_target" {
   description = "Target average CPU utilization percentage for EC2 scale-out"
   type        = number

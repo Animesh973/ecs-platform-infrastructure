@@ -1,11 +1,8 @@
 
 locals {
   environments = {
-    dev = {
-      security_group_id = var.dev_alb_sg_id
-    }
-    prod = {
-      security_group_id = var.prod_alb_sg_id
+    (var.environment) = {
+      security_group_id = var.environment == "dev" ? var.dev_alb_sg_id : var.prod_alb_sg_id
     }
   }
 }

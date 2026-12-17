@@ -4,6 +4,11 @@ variable "project_name" {
   type        = string
 }
 
+variable "environment" {
+  description = "Environment managed by this ALB module instance"
+  type        = string
+}
+
 variable "vpc_id" {
   description = "Shared VPC ID"
   type        = string
