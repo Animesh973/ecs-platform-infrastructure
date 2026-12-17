@@ -1,0 +1,95 @@
+name: Destroy Terraform Environment
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to destroy
+        required: true
+        type: choice
+        options:
+          - dev
+          - prod
+        default: dev
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-platform-${{ github.repository }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-southeast-2
+
+jobs:
+  plan-destroy:
+    name: Plan destroy (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Initialize Terraform
+        run: terraform -chdir="environments/${{ inputs.environment }}" init -input=false
+
+      - name: Validate Terraform
+        run: terraform -chdir="environments/${{ inputs.environment }}" validate
+
+      - name: Create destroy plan
+        run: >-
+          terraform -chdir="environments/${{ inputs.environment }}" plan
+          -destroy -input=false -no-color
+          -var-file="../${{ inputs.environment }}.tfvars"
+          -out="tfplan-destroy"
+
+      - name: Upload destroy plan
+        uses: actions/upload-artifact@v4
+        with:
+          name: destroy-plan-${{ inputs.environment }}
+          path: environments/${{ inputs.environment }}/tfplan-destroy
+          retention-days: 1
+          if-no-files-found: error
+
+  apply-destroy:
+    name: Apply destroy (${{ inputs.environment }})
+    needs: plan-destroy
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Initialize Terraform
+        run: terraform -chdir="environments/${{ inputs.environment }}" init -input=false
+
+      - name: Download destroy plan
+        uses: actions/download-artifact@v4
+        with:
+          name: destroy-plan-${{ inputs.environment }}
+          path: environments/${{ inputs.environment }}
+
+      - name: Apply reviewed destroy plan
+        run: terraform -chdir="environments/${{ inputs.environment }}" apply -input=false "tfplan-destroy"
