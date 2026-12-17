@@ -63,12 +63,13 @@ module "alb" {
 module "ami_builder" {
   source = "./modules/ami-builder"
 
-  project_name = var.project_name
-  aws_region   = var.aws_region
-  vpc_id       = module.vpc.vpc_id
-  subnet_id    = module.vpc.private_subnet_ids[0]
+  project_name                   = var.project_name
+  aws_region                     = var.aws_region
+  vpc_id                         = module.vpc.vpc_id
+  subnet_id                      = module.vpc.private_subnet_ids[0]
+  ssm_endpoint_security_group_id = module.security.ssm_endpoint_sg_id
 
-  depends_on = [module.vpc]
+  depends_on = [module.vpc, aws_vpc_endpoint.ssm]
 }
 
 module "patch_management" {

@@ -18,10 +18,15 @@ variable "subnet_id" {
   type        = string
 }
 
+variable "ssm_endpoint_security_group_id" {
+  description = "Security group ID attached to the SSM interface endpoint"
+  type        = string
+}
+
 variable "builder_instance_type" {
   description = "EC2 instance type used while building the Golden AMI"
   type        = string
-  default     = "t3.small"
+  default     = "t3.medium"
 }
 
 variable "recipe_version" {

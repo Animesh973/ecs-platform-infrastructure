@@ -61,6 +61,14 @@ resource "aws_vpc_security_group_egress_rule" "imagebuilder_http" {
   ip_protocol       = "tcp"
 }
 
+resource "aws_vpc_security_group_ingress_rule" "imagebuilder_to_ssm_endpoint" {
+  security_group_id            = var.ssm_endpoint_security_group_id
+  referenced_security_group_id = aws_security_group.imagebuilder.id
+  from_port                    = 443
+  to_port                      = 443
+  ip_protocol                  = "tcp"
+}
+
 resource "aws_imagebuilder_component" "docker_runtime" {
   name     = "${var.project_name}-docker-runtime"
   platform = "Linux"
@@ -178,6 +186,11 @@ resource "aws_imagebuilder_infrastructure_configuration" "golden" {
   subnet_id                     = var.subnet_id
   security_group_ids            = [aws_security_group.imagebuilder.id]
   terminate_instance_on_failure = true
+
+  depends_on = [
+    aws_iam_role_policy_attachment.imagebuilder_core,
+    aws_iam_role_policy_attachment.imagebuilder_ssm
+  ]
 }
 
 resource "aws_imagebuilder_distribution_configuration" "golden" {
@@ -202,8 +215,10 @@ resource "aws_imagebuilder_image" "golden" {
   infrastructure_configuration_arn = aws_imagebuilder_infrastructure_configuration.golden.arn
   distribution_configuration_arn   = aws_imagebuilder_distribution_configuration.golden.arn
 
+  depends_on = [aws_vpc_security_group_ingress_rule.imagebuilder_to_ssm_endpoint]
+
   timeouts {
-    create = "30m"
+    create = "60m"
   }
 }
 
