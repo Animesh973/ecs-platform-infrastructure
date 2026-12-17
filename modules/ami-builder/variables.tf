@@ -26,7 +26,7 @@ variable "ssm_endpoint_security_group_id" {
 variable "builder_instance_type" {
   description = "EC2 instance type used while building the Golden AMI"
   type        = string
-  default     = "t3.medium"
+  default     = "c7i-flex.large"
 }
 
 variable "recipe_version" {
