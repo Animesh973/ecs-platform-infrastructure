@@ -28,8 +28,9 @@ on dev (pull requests only plan). Production is planned/applied only by an
 explicit `workflow_dispatch` selecting `prod`; the apply job uses the GitHub
 `prod` environment and waits for its required reviewers.
 
-Production starts with two active app instances in the private subnets, uses
-the same Golden AMI via its launch template, and can scale to five instances.
-The instances mount the production EFS access point at `/mnt/veridox/pdfs`;
-dev mounts its separate access point. The local MongoDB Compose service is
-profile-gated and is not started by the EC2 bootstrap.
+Dev starts with two active app instances in the private subnets and can scale
+to three. Production also starts with two active app instances and can scale
+to five. Both environments use the same Golden AMI via their launch templates.
+The instances mount their environment-specific EFS access point at
+`/mnt/veridox/pdfs`. The local MongoDB Compose service is profile-gated and is
+not started by the EC2 bootstrap.
