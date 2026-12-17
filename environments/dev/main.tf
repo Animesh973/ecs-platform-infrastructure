@@ -59,7 +59,7 @@ module "ec2_asg" {
 module "autoscaling" {
   source = "../../modules/auto-scaling"
 
-  asg_names   = module.ec2_asg.asg_names
+  asg_names = module.ec2_asg.asg_names
   alb_resource_labels = {
     (var.environment) = "${module.alb.alb_arn_suffixes[var.environment]}/${module.alb.target_group_arn_suffixes[var.environment]}"
   }
