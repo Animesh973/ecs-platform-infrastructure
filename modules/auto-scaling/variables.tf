@@ -1,33 +1,21 @@
-variable "cluster_names" {
-  description = "ECS cluster names"
+variable "asg_names" {
+  description = "Auto Scaling Group names per environment"
   type        = map(string)
-}
-
-variable "service_names" {
-  description = "ECS service names"
-  type        = map(string)
-}
-
-variable "min_capacity" {
-  description = "Minimum number of tasks"
-  type        = map(number)
-  default = {
-    dev  = 1
-    prod = 2
-  }
-}
-
-variable "max_capacity" {
-  description = "Maximum number of tasks"
-  type        = map(number)
-  default = {
-    dev  = 3
-    prod = 5
-  }
 }
 
 variable "cpu_target" {
-  description = "Target average CPU utilization"
+  description = "Target average CPU utilization percentage for EC2 scale-out"
   type        = number
   default     = 60
+}
+
+variable "alb_requests_per_target" {
+  description = "Optional target ALB request count per EC2 target"
+  type        = number
+  default     = 500
+}
+
+variable "alb_resource_labels" {
+  description = "ALB/TargetGroup resource labels (app/<name>/<id>/targetgroup/<name>/<id>) per environment"
+  type        = map(string)
 }

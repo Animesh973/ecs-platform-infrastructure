@@ -1,10 +1,9 @@
-
 output "cpu_alarm_arn" {
-  value = aws_cloudwatch_metric_alarm.ecs_cpu.arn
+  value = aws_cloudwatch_metric_alarm.ec2_cpu.arn
 }
 
-output "memory_alarm_arn" {
-  value = aws_cloudwatch_metric_alarm.ecs_memory.arn
+output "status_check_alarm_arn" {
+  value = aws_cloudwatch_metric_alarm.ec2_status_check.arn
 }
 
 output "alb_unhealthy_alarm_arn" {

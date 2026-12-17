@@ -3,7 +3,7 @@ provider "aws" {
 
   default_tags {
     tags = {
-      Project     = "ECS-Fargate-Project"
+      Project     = "Veridox-EC2-ASG-Platform"
       ManagedBy   = "Terraform"
       Environment = "Shared"
     }

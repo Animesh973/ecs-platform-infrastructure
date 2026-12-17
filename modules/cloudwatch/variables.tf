@@ -1,7 +1,12 @@
-
 variable "project_name" {
   description = "Project name"
   type        = string
+}
+
+variable "aws_region" {
+  description = "AWS region for CloudWatch dashboard widgets"
+  type        = string
+  default     = "ap-southeast-2"
 }
 
 variable "environment" {
@@ -9,13 +14,8 @@ variable "environment" {
   type        = string
 }
 
-variable "cluster_name" {
-  description = "ECS cluster name"
-  type        = string
-}
-
-variable "service_name" {
-  description = "ECS service name"
+variable "asg_name" {
+  description = "Auto Scaling Group name"
   type        = string
 }
 
@@ -28,6 +28,7 @@ variable "target_group_arn_suffix" {
   description = "Target group ARN suffix for CloudWatch metrics"
   type        = string
 }
+
 variable "sns_topic_arn" {
   description = "SNS topic ARN for CloudWatch alarm notifications"
   type        = string

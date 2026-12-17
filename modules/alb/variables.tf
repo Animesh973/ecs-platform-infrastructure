@@ -25,7 +25,7 @@ variable "prod_alb_sg_id" {
 }
 
 variable "app_port" {
-  description = "Spring Boot application port"
+  description = "HTTP port exposed by the Nginx frontend container on EC2 instances"
   type        = number
-  default     = 8081
+  default     = 80
 }

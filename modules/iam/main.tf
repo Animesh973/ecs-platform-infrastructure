@@ -1,4 +1,3 @@
-
 locals {
   environments = toset(["dev", "prod"])
 }
@@ -7,42 +6,60 @@ data "aws_caller_identity" "current" {}
 
 data "aws_region" "current" {}
 
-# Trust policy: allows ECS tasks to assume these roles
-data "aws_iam_policy_document" "ecs_tasks_assume_role" {
+data "aws_iam_policy_document" "ec2_assume_role" {
   statement {
     effect = "Allow"
 
     principals {
       type        = "Service"
-      identifiers = ["ecs-tasks.amazonaws.com"]
+      identifiers = ["ec2.amazonaws.com"]
     }
 
     actions = ["sts:AssumeRole"]
   }
 }
 
-# ECS Task Execution Roles
-resource "aws_iam_role" "execution" {
+# EC2 application host IAM roles (dev & prod)
+resource "aws_iam_role" "ec2_app" {
   for_each = local.environments
 
-  name               = "${var.project_name}-${each.key}-execution-role"
-  assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume_role.json
+  name               = "${var.project_name}-${each.key}-ec2-app-role"
+  assume_role_policy = data.aws_iam_policy_document.ec2_assume_role.json
 }
 
-# AWS managed policy for ECR image pulling and CloudWatch logging
-resource "aws_iam_role_policy_attachment" "execution_policy" {
+resource "aws_iam_instance_profile" "ec2_app" {
   for_each = local.environments
 
-  role = aws_iam_role.execution[each.key].name
-
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+  name = "${var.project_name}-${each.key}-ec2-app-profile"
+  role = aws_iam_role.ec2_app[each.key].name
 }
 
-resource "aws_iam_role_policy" "execution_ssm" {
+resource "aws_iam_role_policy_attachment" "ec2_ssm_core" {
   for_each = local.environments
 
-  name = "${var.project_name}-${each.key}-execution-ssm-policy"
-  role = aws_iam_role.execution[each.key].id
+  role       = aws_iam_role.ec2_app[each.key].name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
+resource "aws_iam_role_policy_attachment" "ec2_ecr_read" {
+  for_each = local.environments
+
+  role       = aws_iam_role.ec2_app[each.key].name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
+}
+
+resource "aws_iam_role_policy_attachment" "ec2_cloudwatch_agent" {
+  for_each = local.environments
+
+  role       = aws_iam_role.ec2_app[each.key].name
+  policy_arn = "arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy"
+}
+
+resource "aws_iam_role_policy" "ec2_app_access" {
+  for_each = local.environments
+
+  name = "${var.project_name}-${each.key}-ec2-app-access-policy"
+  role = aws_iam_role.ec2_app[each.key].id
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -51,38 +68,18 @@ resource "aws_iam_role_policy" "execution_ssm" {
         Effect = "Allow"
         Action = [
           "ssm:GetParameter",
-          "ssm:GetParameters"
+          "ssm:GetParameters",
+          "ssm:GetParametersByPath"
         ]
         Resource = [
-          "arn:aws:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter/veridox/${each.key}/application/*"
+          "arn:aws:ssm:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:parameter/veridox/${each.key}/*"
         ]
       },
       {
         Effect   = "Allow"
         Action   = "kms:Decrypt"
         Resource = "arn:aws:kms:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:alias/aws/ssm"
-      }
-    ]
-  })
-}
-
-# ECS Task Roles
-resource "aws_iam_role" "task" {
-  for_each = local.environments
-
-  name               = "${var.project_name}-${each.key}-task-role"
-  assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume_role.json
-}
-
-resource "aws_iam_role_policy" "task_efs" {
-  for_each = local.environments
-
-  name = "${var.project_name}-${each.key}-task-efs-policy"
-  role = aws_iam_role.task[each.key].id
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
+      },
       {
         Effect = "Allow"
         Action = [
@@ -94,16 +91,6 @@ resource "aws_iam_role_policy" "task_efs" {
           var.efs_file_system_arn,
           var.efs_access_point_arns[each.key]
         ]
-      },
-      {
-        Effect = "Allow"
-        Action = [
-          "ssmmessages:CreateControlChannel",
-          "ssmmessages:CreateDataChannel",
-          "ssmmessages:OpenControlChannel",
-          "ssmmessages:OpenDataChannel"
-        ]
-        Resource = "*"
       }
     ]
   })

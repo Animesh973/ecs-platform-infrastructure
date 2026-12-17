@@ -36,7 +36,7 @@ resource "aws_lb_target_group" "app" {
   name        = "${var.project_name}-${each.key}-tg"
   port        = var.app_port
   protocol    = "HTTP"
-  target_type = "ip"
+  target_type = "instance"
   vpc_id      = var.vpc_id
 
   stickiness {

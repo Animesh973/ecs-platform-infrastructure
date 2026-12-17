@@ -2,36 +2,39 @@ locals {
   environments = toset(["dev", "prod"])
 }
 
-# Register ECS services for automatic scaling
-resource "aws_appautoscaling_target" "ecs" {
+# Automatically scale EC2 instances based on average CPU utilization
+resource "aws_autoscaling_policy" "cpu" {
   for_each = local.environments
 
-  min_capacity = var.min_capacity[each.key]
-  max_capacity = var.max_capacity[each.key]
+  name                      = "${each.key}-ec2-cpu-scaling"
+  autoscaling_group_name    = var.asg_names[each.key]
+  policy_type               = "TargetTrackingScaling"
+  estimated_instance_warmup = 180
 
-  resource_id = "service/${var.cluster_names[each.key]}/${var.service_names[each.key]}"
+  target_tracking_configuration {
+    predefined_metric_specification {
+      predefined_metric_type = "ASGAverageCPUUtilization"
+    }
 
-  scalable_dimension = "ecs:service:DesiredCount"
-  service_namespace  = "ecs"
+    target_value = var.cpu_target
+  }
 }
 
-# Scale ECS tasks based on CPU utilization
-resource "aws_appautoscaling_policy" "cpu" {
+# Automatically scale EC2 instances based on ALB requests per target
+resource "aws_autoscaling_policy" "alb_requests" {
   for_each = local.environments
 
-  name               = "${each.key}-cpu-scaling"
-  policy_type        = "TargetTrackingScaling"
-  resource_id        = aws_appautoscaling_target.ecs[each.key].resource_id
-  scalable_dimension = aws_appautoscaling_target.ecs[each.key].scalable_dimension
-  service_namespace  = aws_appautoscaling_target.ecs[each.key].service_namespace
+  name                      = "${each.key}-alb-request-scaling"
+  autoscaling_group_name    = var.asg_names[each.key]
+  policy_type               = "TargetTrackingScaling"
+  estimated_instance_warmup = 180
 
-  target_tracking_scaling_policy_configuration {
-    target_value       = var.cpu_target
-    scale_out_cooldown = 60
-    scale_in_cooldown  = 300
-
+  target_tracking_configuration {
     predefined_metric_specification {
-      predefined_metric_type = "ECSServiceAverageCPUUtilization"
+      predefined_metric_type = "ALBRequestCountPerTarget"
+      resource_label         = var.alb_resource_labels[each.key]
     }
+
+    target_value = var.alb_requests_per_target
   }
 }

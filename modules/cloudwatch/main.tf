@@ -1,11 +1,8 @@
-
-# CloudWatch Dashboard
 resource "aws_cloudwatch_dashboard" "veridox" {
   dashboard_name = "${var.project_name}-${var.environment}-dashboard"
 
   dashboard_body = jsonencode({
     widgets = [
-      # ECS CPU Utilization
       {
         type   = "metric"
         x      = 0
@@ -14,26 +11,22 @@ resource "aws_cloudwatch_dashboard" "veridox" {
         height = 6
 
         properties = {
-          title  = "${var.environment} ECS CPU Utilization"
+          title  = "${var.environment} EC2 ASG Average CPU Utilization"
           view   = "timeSeries"
-          region = "ap-southeast-2"
+          region = var.aws_region
           period = 300
           stat   = "Average"
 
           metrics = [
             [
-              "AWS/ECS",
+              "AWS/EC2",
               "CPUUtilization",
-              "ClusterName",
-              var.cluster_name,
-              "ServiceName",
-              var.service_name
+              "AutoScalingGroupName",
+              var.asg_name
             ]
           ]
         }
       },
-
-      # ECS Memory Utilization
       {
         type   = "metric"
         x      = 12
@@ -42,26 +35,22 @@ resource "aws_cloudwatch_dashboard" "veridox" {
         height = 6
 
         properties = {
-          title  = "${var.environment} ECS Memory Utilization"
+          title  = "${var.environment} ASG In-Service Instances"
           view   = "timeSeries"
-          region = "ap-southeast-2"
-          period = 300
+          region = var.aws_region
+          period = 60
           stat   = "Average"
 
           metrics = [
             [
-              "AWS/ECS",
-              "MemoryUtilization",
-              "ClusterName",
-              var.cluster_name,
-              "ServiceName",
-              var.service_name
+              "AWS/AutoScaling",
+              "GroupInServiceInstances",
+              "AutoScalingGroupName",
+              var.asg_name
             ]
           ]
         }
       },
-
-      # ALB Request Count
       {
         type   = "metric"
         x      = 0
@@ -72,7 +61,7 @@ resource "aws_cloudwatch_dashboard" "veridox" {
         properties = {
           title  = "${var.environment} ALB Request Count"
           view   = "timeSeries"
-          region = "ap-southeast-2"
+          region = var.aws_region
           period = 300
           stat   = "Sum"
 
@@ -86,8 +75,6 @@ resource "aws_cloudwatch_dashboard" "veridox" {
           ]
         }
       },
-
-      # ALB Unhealthy Targets
       {
         type   = "metric"
         x      = 12
@@ -98,7 +85,7 @@ resource "aws_cloudwatch_dashboard" "veridox" {
         properties = {
           title  = "${var.environment} ALB Unhealthy Targets"
           view   = "timeSeries"
-          region = "ap-southeast-2"
+          region = var.aws_region
           period = 300
           stat   = "Maximum"
 
@@ -118,22 +105,20 @@ resource "aws_cloudwatch_dashboard" "veridox" {
   })
 }
 
-# ECS CPU Utilization Alarm
-resource "aws_cloudwatch_metric_alarm" "ecs_cpu" {
-  alarm_name          = "${var.project_name}-${var.environment}-ecs-high-cpu"
-  alarm_description   = "ECS service CPU utilization is too high"
+resource "aws_cloudwatch_metric_alarm" "ec2_cpu" {
+  alarm_name          = "${var.project_name}-${var.environment}-ec2-high-cpu"
+  alarm_description   = "EC2 Auto Scaling Group average CPU utilization is too high"
   comparison_operator = "GreaterThanOrEqualToThreshold"
 
   evaluation_periods = 2
   period             = 300
   metric_name        = "CPUUtilization"
-  namespace          = "AWS/ECS"
+  namespace          = "AWS/EC2"
   statistic          = "Average"
   threshold          = 80
 
   dimensions = {
-    ClusterName = var.cluster_name
-    ServiceName = var.service_name
+    AutoScalingGroupName = var.asg_name
   }
 
   treat_missing_data = "notBreaching"
@@ -141,22 +126,20 @@ resource "aws_cloudwatch_metric_alarm" "ecs_cpu" {
   ok_actions         = [var.sns_topic_arn]
 }
 
-# ECS Memory Utilization Alarm
-resource "aws_cloudwatch_metric_alarm" "ecs_memory" {
-  alarm_name          = "${var.project_name}-${var.environment}-ecs-high-memory"
-  alarm_description   = "ECS service memory utilization is too high"
+resource "aws_cloudwatch_metric_alarm" "ec2_status_check" {
+  alarm_name          = "${var.project_name}-${var.environment}-ec2-status-check-failed"
+  alarm_description   = "EC2 Auto Scaling Group instance failed status check"
   comparison_operator = "GreaterThanOrEqualToThreshold"
 
   evaluation_periods = 2
-  period             = 300
-  metric_name        = "MemoryUtilization"
-  namespace          = "AWS/ECS"
-  statistic          = "Average"
-  threshold          = 80
+  period             = 60
+  metric_name        = "StatusCheckFailed"
+  namespace          = "AWS/EC2"
+  statistic          = "Maximum"
+  threshold          = 1
 
   dimensions = {
-    ClusterName = var.cluster_name
-    ServiceName = var.service_name
+    AutoScalingGroupName = var.asg_name
   }
 
   treat_missing_data = "notBreaching"
@@ -164,7 +147,6 @@ resource "aws_cloudwatch_metric_alarm" "ecs_memory" {
   ok_actions         = [var.sns_topic_arn]
 }
 
-# ALB Unhealthy Targets Alarm
 resource "aws_cloudwatch_metric_alarm" "alb_unhealthy_targets" {
   alarm_name          = "${var.project_name}-${var.environment}-alb-unhealthy-targets"
   alarm_description   = "ALB target group has unhealthy targets"

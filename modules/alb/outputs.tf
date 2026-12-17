@@ -19,3 +19,17 @@ output "target_group_arns" {
     environment => target_group.arn
   }
 }
+
+output "alb_arn_suffixes" {
+  value = {
+    for environment, alb in aws_lb.app :
+    environment => alb.arn_suffix
+  }
+}
+
+output "target_group_arn_suffixes" {
+  value = {
+    for environment, target_group in aws_lb_target_group.app :
+    environment => target_group.arn_suffix
+  }
+}

@@ -1,19 +1,12 @@
-
 variable "vpc_id" {
   description = "ID of the shared VPC"
   type        = string
 }
 
 variable "app_port" {
-  description = "Spring Boot application port"
+  description = "HTTP port exposed by the Nginx frontend container on EC2 instances"
   type        = number
-  default     = 8081
-}
-
-variable "db_port" {
-  description = "Database listening port"
-  type        = number
-  default     = 3306
+  default     = 80
 }
 
 variable "public_ingress_cidrs" {

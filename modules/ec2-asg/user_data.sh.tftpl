@@ -1,0 +1,165 @@
+#!/bin/bash
+set -euo pipefail
+exec > >(tee /var/log/veridox-bootstrap.log | logger -t veridox-bootstrap) 2>&1
+
+export PATH="/usr/local/bin:$PATH"
+
+mkdir -p /opt/veridox /mnt/veridox/pdfs
+
+# 1. Mount shared EFS storage for uploaded PDFs across all scaled EC2 instances
+FSTAB_LINE="${efs_file_system_id}:/ /mnt/veridox/pdfs efs _netdev,tls,iam,accesspoint=${efs_access_point_id} 0 0"
+if ! grep -Fq "${efs_file_system_id}" /etc/fstab; then
+  echo "$FSTAB_LINE" >> /etc/fstab
+fi
+
+for attempt in 1 2 3 4 5; do
+  if mountpoint -q /mnt/veridox/pdfs || mount -a -t efs; then
+    break
+  fi
+  echo "Waiting for EFS mount target (attempt $attempt)..."
+  sleep 5
+done
+chown -R 1000:1000 /mnt/veridox/pdfs
+
+# 2. Write production Docker Compose stack (bridge network 'veridox')
+cat <<'COMPOSE' > /opt/veridox/docker-compose.prod.yml
+services:
+  mongodb:
+    image: mongo:7
+    profiles: ["local"]
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: $${MONGO_USERNAME:-veridox}
+      MONGO_INITDB_ROOT_PASSWORD: $${MONGO_PASSWORD:-change-me}
+      MONGO_INITDB_DATABASE: $${MONGO_DATABASE:-veridox}
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - veridox
+
+  backend:
+    image: $${BACKEND_IMAGE:?BACKEND_IMAGE must be set}
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      SERVER_PORT: 8081
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      MONGODB_URI: $${MONGODB_URI:?MONGODB_URI must be set}
+      TESSDATA_PATH: /app/tessdata
+      PDF_STORAGE_PATH: $${PDF_STORAGE_PATH:-/mnt/veridox/pdfs}
+      HOST_INSTANCE_ID: $${HOST_INSTANCE_ID:-local-docker}
+      HOST_AVAILABILITY_ZONE: $${HOST_AVAILABILITY_ZONE:-local}
+      HOST_PRIVATE_IP: $${HOST_PRIVATE_IP:-127.0.0.1}
+    volumes:
+      - $${HOST_PDF_STORAGE_PATH:-/mnt/veridox/pdfs}:$${PDF_STORAGE_PATH:-/mnt/veridox/pdfs}
+    expose:
+      - "8081"
+    networks:
+      - veridox
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+
+  frontend:
+    image: $${FRONTEND_IMAGE:?FRONTEND_IMAGE must be set}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "$${APP_PORT:-80}:80"
+    networks:
+      - veridox
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost/actuator/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  mongodb_data:
+
+networks:
+  veridox:
+    driver: bridge
+COMPOSE
+
+# 3. Install reusable SSM/ECR sync script used on boot and during rolling deployments
+cat <<'SYNC' > /usr/local/bin/veridox-sync-env.sh
+#!/bin/bash
+set -euo pipefail
+export PATH="/usr/local/bin:$PATH"
+
+AWS_REGION="${aws_region}"
+ENVIRONMENT="${environment}"
+ECR_REGISTRY="${ecr_registry}"
+ENV_FILE="/opt/veridox/.env"
+TMP_ENV="/opt/veridox/.env.tmp"
+
+: > "$TMP_ENV"
+chmod 600 "$TMP_ENV"
+
+NEXT_TOKEN=""
+while :; do
+  SSM_ARGS=(
+    --region "$AWS_REGION"
+    --path "/veridox/$ENVIRONMENT/application"
+    --recursive
+    --with-decryption
+    --max-results 10
+    --output json
+  )
+  [ -n "$NEXT_TOKEN" ] && SSM_ARGS+=(--next-token "$NEXT_TOKEN")
+
+  RESPONSE="$(aws ssm get-parameters-by-path "$${SSM_ARGS[@]}")"
+
+  echo "$RESPONSE" | jq -r '.Parameters[] | "\(.Name | split("/") | last | ascii_upcase)=\(.Value)"' >> "$TMP_ENV"
+  NEXT_TOKEN="$(echo "$RESPONSE" | jq -r '.NextToken // empty')"
+  [ -z "$NEXT_TOKEN" ] && break
+done
+
+FRONTEND_IMAGE="$(aws ssm get-parameter --region "$AWS_REGION" --name "/veridox/$ENVIRONMENT/deployment/frontend-image" --query 'Parameter.Value' --output text)"
+BACKEND_IMAGE="$(aws ssm get-parameter --region "$AWS_REGION" --name "/veridox/$ENVIRONMENT/deployment/backend-image" --query 'Parameter.Value' --output text)"
+
+IMDS_TOKEN="$(curl -fsS -X PUT "http://169.254.169.254/latest/api/token" -H "X-aws-ec2-metadata-token-ttl-seconds: 60" || true)"
+if [ -n "$IMDS_TOKEN" ]; then
+  HOST_INSTANCE_ID="$(curl -fsS -H "X-aws-ec2-metadata-token: $IMDS_TOKEN" http://169.254.169.254/latest/meta-data/instance-id || hostname)"
+  HOST_AVAILABILITY_ZONE="$(curl -fsS -H "X-aws-ec2-metadata-token: $IMDS_TOKEN" http://169.254.169.254/latest/meta-data/placement/availability-zone || echo "unknown")"
+  HOST_PRIVATE_IP="$(curl -fsS -H "X-aws-ec2-metadata-token: $IMDS_TOKEN" http://169.254.169.254/latest/meta-data/local-ipv4 || echo "127.0.0.1")"
+else
+  HOST_INSTANCE_ID="$(hostname)"
+  HOST_AVAILABILITY_ZONE="local"
+  HOST_PRIVATE_IP="127.0.0.1"
+fi
+
+{
+  echo "FRONTEND_IMAGE=$FRONTEND_IMAGE"
+  echo "BACKEND_IMAGE=$BACKEND_IMAGE"
+  echo "HOST_PDF_STORAGE_PATH=/mnt/veridox/pdfs"
+  echo "PDF_STORAGE_PATH=/mnt/veridox/pdfs"
+  echo "APP_PORT=80"
+  echo "HOST_INSTANCE_ID=$HOST_INSTANCE_ID"
+  echo "HOST_AVAILABILITY_ZONE=$HOST_AVAILABILITY_ZONE"
+  echo "HOST_PRIVATE_IP=$HOST_PRIVATE_IP"
+} >> "$TMP_ENV"
+
+mv "$TMP_ENV" "$ENV_FILE"
+
+aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+docker compose --env-file "$ENV_FILE" -f /opt/veridox/docker-compose.prod.yml pull
+SYNC
+
+chmod +x /usr/local/bin/veridox-sync-env.sh
+
+# 4. Sync secrets & images and start containers (graceful if ECR images aren't pushed yet)
+if /usr/local/bin/veridox-sync-env.sh; then
+  systemctl enable --now veridox-compose.service
+else
+  echo "Initial image pull deferred until CI/CD pushes frontend and backend images to ECR."
+  systemctl enable veridox-compose.service
+fi

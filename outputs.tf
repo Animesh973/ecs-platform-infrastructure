@@ -7,6 +7,7 @@ output "project_name" {
   description = "Project name"
   value       = var.project_name
 }
+
 output "vpc_id" {
   value = module.vpc.vpc_id
 }
@@ -23,6 +24,11 @@ output "nat_gateway_id" {
   value = module.vpc.nat_gateway_id
 }
 
+output "nat_gateway_public_ip" {
+  description = "Add this Elastic IP to MongoDB Atlas Network Access so all EC2 instances can reach Atlas"
+  value       = module.vpc.nat_gateway_public_ip
+}
+
 output "ssm_vpc_endpoint_id" {
   value = aws_vpc_endpoint.ssm.id
 }
@@ -35,48 +41,54 @@ output "prod_alb_sg_id" {
   value = module.security.prod_alb_sg_id
 }
 
-output "dev_ecs_sg_id" {
-  value = module.security.dev_ecs_sg_id
+output "dev_app_sg_id" {
+  value = module.security.dev_app_sg_id
 }
 
-output "prod_ecs_sg_id" {
-  value = module.security.prod_ecs_sg_id
-}
-
-output "database_sg_id" {
-  value = module.security.database_sg_id
+output "prod_app_sg_id" {
+  value = module.security.prod_app_sg_id
 }
 
 output "efs_sg_id" {
   value = module.security.efs_sg_id
 }
 
-output "ecr_repository_url" {
-  value = module.ecr.repository_url
+output "frontend_ecr_repository_url" {
+  value = module.ecr.frontend_repository_url
 }
 
-output "ecr_repository_name" {
-  value = module.ecr.repository_name
+output "backend_ecr_repository_url" {
+  value = module.ecr.backend_repository_url
 }
 
-output "ecs_execution_role_arns" {
-  value = module.iam.execution_role_arns
+output "ec2_app_role_arns" {
+  value = module.iam.ec2_app_role_arns
 }
 
-output "ecs_task_role_arns" {
-  value = module.iam.task_role_arns
+output "ec2_app_instance_profile_names" {
+  value = module.iam.ec2_app_instance_profile_names
 }
+
 output "alb_dns_names" {
   value = module.alb.alb_dns_names
 }
+
 output "target_group_arns" {
   value = module.alb.target_group_arns
 }
 
-output "ecs_cluster_names" {
-  value = module.ecs.cluster_names
+output "golden_ami_id" {
+  value = module.ami_builder.golden_ami_id
 }
 
-output "ecs_service_names" {
-  value = module.ecs.service_names
+output "image_pipeline_arn" {
+  value = module.ami_builder.image_pipeline_arn
+}
+
+output "asg_names" {
+  value = module.ec2_asg.asg_names
+}
+
+output "launch_template_ids" {
+  value = module.ec2_asg.launch_template_ids
 }
