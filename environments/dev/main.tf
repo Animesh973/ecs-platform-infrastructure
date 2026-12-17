@@ -9,10 +9,9 @@ data "terraform_remote_state" "shared" {
 }
 
 module "iam" {
-  source = "../../modules/iam"
-
-  project_name          = var.project_name
+  source                = "../../modules/iam"
   environment           = var.environment
+  project_name          = var.project_name
   efs_file_system_arn   = data.terraform_remote_state.shared.outputs.efs_file_system_arn
   efs_access_point_arns = data.terraform_remote_state.shared.outputs.efs_access_point_arns
 }
