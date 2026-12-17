@@ -68,7 +68,7 @@ variable "instance_types" {
   type        = map(string)
   default = {
     dev  = "t3.small"
-    prod = "t3.medium"
+    prod = "c7i-flex.large"
   }
 }
 
