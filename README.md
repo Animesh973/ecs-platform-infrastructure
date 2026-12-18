@@ -34,3 +34,9 @@ to five. Both environments use the same Golden AMI via their launch templates.
 The instances mount their environment-specific EFS access point at
 `/mnt/veridox/pdfs`. The local MongoDB Compose service is profile-gated and is
 not started by the EC2 bootstrap.
+
+The ALB checks the Spring Boot readiness probe through the frontend at
+`/actuator/health/readiness`. The probe waits for application startup but does
+not make Auto Scaling replace an EC2 instance solely because an external
+dependency such as MongoDB is unavailable. The ASG allows 10 minutes for
+instance bootstrap before ELB health failures can trigger replacement.

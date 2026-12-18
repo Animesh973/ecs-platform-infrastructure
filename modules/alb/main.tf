@@ -44,7 +44,7 @@ resource "aws_lb_target_group" "app" {
 
   health_check {
     enabled             = true
-    path                = "/actuator/health"
+    path                = "/actuator/health/readiness"
     protocol            = "HTTP"
     matcher             = "200"
     interval            = 30

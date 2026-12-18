@@ -62,7 +62,7 @@ services:
     networks:
       - veridox
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/actuator/health || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/actuator/health/readiness || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
@@ -79,7 +79,7 @@ services:
     networks:
       - veridox
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost/actuator/health >/dev/null 2>&1 || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://localhost/actuator/health/readiness >/dev/null 2>&1 || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 3

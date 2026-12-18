@@ -117,7 +117,7 @@ resource "aws_autoscaling_group" "app" {
   vpc_zone_identifier       = var.private_subnet_ids
   target_group_arns         = [var.target_group_arns[each.key]]
   health_check_type         = "ELB"
-  health_check_grace_period = 300
+  health_check_grace_period = 600
 
   min_size         = var.min_capacity[each.key]
   max_size         = var.max_capacity[each.key]
