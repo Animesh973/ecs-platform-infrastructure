@@ -1,5 +1,5 @@
 locals {
-  environments = toset(["dev", "prod"])
+  environments = var.environments
 }
 
 resource "aws_efs_file_system" "this" {

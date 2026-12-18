@@ -12,11 +12,10 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Infrastructure scope to apply
+        description: Environment to apply
         required: true
         type: choice
         options:
-          - shared
           - dev
           - prod
         default: dev
@@ -32,93 +31,12 @@ env:
   AWS_REGION: ap-southeast-2
 
 jobs:
-  plan-shared:
-    name: Plan SHARED
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'shared'
-    runs-on: ubuntu-latest
-
-    defaults:
-      run:
-        working-directory: .
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-
-      - name: Terraform Format
-        run: terraform fmt -check -recursive
-
-      - name: Terraform Init
-        run: terraform init -input=false
-      - name: Diagnose shared state
-        run: |
-          aws sts get-caller-identity
-          terraform workspace show
-          terraform output -json | jq -r 'keys[]'
-      - name: Terraform Validate
-        run: terraform validate
-
-      - name: Plan Shared
-        run: terraform plan -input=false -no-color -var-file="environments/shared.tfvars" -out="tfplan-shared"
-
-      - name: Upload Shared plan
-        uses: actions/upload-artifact@v4
-        with:
-          name: tfplan-shared
-          path: tfplan-shared
-          if-no-files-found: error
-
-  apply-shared:
-    name: Apply SHARED
-    needs: plan-shared
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'shared'
-    environment: shared
-    runs-on: ubuntu-latest
-
-    defaults:
-      run:
-        working-directory: .
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-
-      - name: Terraform Init
-        run: terraform init -input=false
-
-      - name: Download Shared plan
-        uses: actions/download-artifact@v4
-        with:
-          name: tfplan-shared
-          path: .
-
-      - name: Apply Shared
-        run: terraform apply -input=false -auto-approve "tfplan-shared"
-
   plan-dev:
     name: Plan DEV
     if: github.event_name == 'pull_request' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'dev')
     runs-on: [self-hosted, linux, x64, terraform, docker]
+    env:
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
     defaults:
       run:
         working-directory: .
@@ -162,6 +80,8 @@ jobs:
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'dev')
     environment: dev
     runs-on: [self-hosted, linux, x64, terraform, docker]
+    env:
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
 
     defaults:
       run:
@@ -197,6 +117,8 @@ jobs:
     name: Plan PROD
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'
     runs-on: [self-hosted, linux, x64, terraform, docker]
+    env:
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
 
     defaults:
       run:
@@ -218,32 +140,6 @@ jobs:
 
       - name: Terraform Format
         run: terraform fmt -check -recursive
-
-      - name: Verify shared Terraform outputs
-        run: |
-          terraform init -input=false
-          shared_outputs="$(terraform output -json)"
-          if ! jq -e '
-            has("efs_file_system_arn") and
-            has("efs_access_point_arns") and
-            has("vpc_id") and
-            has("public_subnet_ids") and
-            has("dev_alb_sg_id") and
-            has("prod_alb_sg_id") and
-            has("golden_ami_id") and
-            has("private_subnet_ids") and
-            has("dev_app_sg_id") and
-            has("prod_app_sg_id") and
-            has("frontend_ecr_repository_url") and
-            has("backend_ecr_repository_url") and
-            has("efs_file_system_id") and
-            has("efs_access_point_ids") and
-            has("patch_group") and
-            has("sns_topic_arn")
-          ' <<< "$shared_outputs" >/dev/null; then
-            echo "::error::Shared Terraform outputs are missing. Review and dispatch the shared scope before planning prod."
-            exit 1
-          fi
 
       - name: Terraform Init
         run: terraform -chdir=environments/prod init -input=false
@@ -267,6 +163,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'
     environment: prod
     runs-on: [self-hosted, linux, x64, terraform, docker]
+    env:
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
 
     defaults:
       run:

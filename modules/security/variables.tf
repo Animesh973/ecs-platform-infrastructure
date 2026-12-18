@@ -1,6 +1,18 @@
 variable "vpc_id" {
-  description = "ID of the shared VPC"
+  description = "ID of this environment's VPC"
   type        = string
+}
+
+variable "project_name" {
+  description = "Project name"
+  type        = string
+  default     = "veridox"
+}
+
+variable "environments" {
+  description = "Environments protected by these security groups"
+  type        = set(string)
+  default     = ["dev", "prod"]
 }
 
 variable "app_port" {

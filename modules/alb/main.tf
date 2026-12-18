@@ -2,12 +2,12 @@
 locals {
   environments = {
     (var.environment) = {
-      security_group_id = var.environment == "dev" ? var.dev_alb_sg_id : var.prod_alb_sg_id
+      security_group_id = var.alb_sg_id
     }
   }
 }
 
-# Create Dev and Prod Application Load Balancers
+# Create the environment's Application Load Balancer
 resource "aws_lb" "app" {
   for_each = local.environments
 

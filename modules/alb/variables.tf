@@ -10,7 +10,7 @@ variable "environment" {
 }
 
 variable "vpc_id" {
-  description = "Shared VPC ID"
+  description = "Environment VPC ID"
   type        = string
 }
 
@@ -19,13 +19,8 @@ variable "public_subnet_ids" {
   type        = list(string)
 }
 
-variable "dev_alb_sg_id" {
-  description = "Dev ALB security group ID"
-  type        = string
-}
-
-variable "prod_alb_sg_id" {
-  description = "Prod ALB security group ID"
+variable "alb_sg_id" {
+  description = "ALB security group ID"
   type        = string
 }
 

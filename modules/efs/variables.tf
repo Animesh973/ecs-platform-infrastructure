@@ -3,6 +3,12 @@ variable "project_name" {
   type        = string
 }
 
+variable "environments" {
+  description = "Environments with access points on this file system"
+  type        = set(string)
+  default     = ["dev", "prod"]
+}
+
 variable "private_subnet_ids" {
   description = "Private subnet IDs for EFS mount targets"
   type        = list(string)

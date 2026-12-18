@@ -23,13 +23,8 @@ variable "private_subnet_ids" {
   type        = list(string)
 }
 
-variable "dev_app_sg_id" {
-  description = "Security group ID for Dev EC2 instances"
-  type        = string
-}
-
-variable "prod_app_sg_id" {
-  description = "Security group ID for Prod EC2 instances"
+variable "app_security_group_id" {
+  description = "Security group ID for this environment's EC2 instances"
   type        = string
 }
 

@@ -1,16 +1,17 @@
-name: Destroy Terraform Platform
+name: Destroy Terraform Environment
 
 on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Destroy DEV or PROD; shared resources are removed after both are empty
+        description: Destroy every Terraform-managed resource in DEV or PROD
         required: true
         type: choice
         options:
           - dev
           - prod
         default: dev
+
 permissions:
   contents: read
 
@@ -25,8 +26,8 @@ jobs:
   plan-destroy:
     name: Plan destroy (${{ inputs.environment }})
     runs-on: ubuntu-latest
-    outputs:
-      destroy_shared: ${{ steps.create-plans.outputs.destroy_shared }}
+    env:
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
 
     steps:
       - name: Checkout repository
@@ -42,8 +43,7 @@ jobs:
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
 
-      - name: Create and display destroy plans
-        id: create-plans
+      - name: Create and display destroy plan
         env:
           DESTROY_ENVIRONMENT: ${{ inputs.environment }}
         run: |
@@ -57,67 +57,22 @@ jobs:
               ;;
           esac
 
-          echo "destroy_shared=false" >> "$GITHUB_OUTPUT"
           aws sts get-caller-identity --output table
-          plan_dir="$GITHUB_WORKSPACE/destroy-plans"
-          mkdir -p "$plan_dir"
-
-          selected_environment="$DESTROY_ENVIRONMENT"
-          if [[ "$selected_environment" == "dev" ]]; then
-            other_environment="prod"
-          else
-            other_environment="dev"
-          fi
-
-          plan_environment() {
-            local environment="$1"
-            local plan_path="$plan_dir/$environment.tfplan"
-            local terraform_dir="environments/$environment"
-
-            terraform -chdir="$terraform_dir" init -input=false
-            terraform -chdir="$terraform_dir" validate
-            terraform -chdir="$terraform_dir" plan \
-              -destroy -input=false -no-color \
-              -var-file="../$environment.tfvars" \
-              -out="$plan_path"
-            terraform -chdir="$terraform_dir" show -no-color "$plan_path"
-          }
-
-          plan_environment "$selected_environment"
-
-          other_terraform_dir="environments/$other_environment"
-          terraform -chdir="$other_terraform_dir" init -input=false
-          if other_resources="$(terraform -chdir="$other_terraform_dir" state list 2>&1)"; then
-            :
-          elif grep -Fq "No state file was found!" <<< "$other_resources"; then
-            echo "$other_environment has no Terraform state file; treating it as empty."
-            other_resources=""
-          else
-            printf '%s\n' "$other_resources" >&2
-            exit 1
-          fi
-
-          if [[ -z "$other_resources" ]]; then
-            echo "No managed resources remain in $other_environment; shared resources will also be destroyed."
-            echo "WARNING: this includes the VPC, ECR images, EFS filesystem, and uploaded PDFs."
-            echo "destroy_shared=true" >> "$GITHUB_OUTPUT"
-            terraform init -input=false
-            terraform validate
-            terraform plan \
-              -destroy -input=false -no-color \
-              -var-file="environments/shared.tfvars" \
-              -var="force_delete_ecr_images=true" \
-              -out="$plan_dir/shared.tfplan"
-            terraform show -no-color "$plan_dir/shared.tfplan"
-          else
-            echo "$other_environment still has Terraform-managed resources; shared resources will be retained."
-          fi
+          echo "WARNING: this removes the selected environment's VPC, ECR images, EFS filesystem and uploaded PDFs."
+          terraform_directory="environments/$DESTROY_ENVIRONMENT"
+          terraform -chdir="$terraform_directory" init -input=false
+          terraform -chdir="$terraform_directory" validate
+          terraform -chdir="$terraform_directory" plan \
+            -destroy -input=false -no-color \
+            -var-file="../$DESTROY_ENVIRONMENT.tfvars" \
+            -out="$GITHUB_WORKSPACE/environment.tfplan"
+          terraform -chdir="$terraform_directory" show -no-color "$GITHUB_WORKSPACE/environment.tfplan"
 
       - name: Upload destroy plan
         uses: actions/upload-artifact@v4
         with:
           name: destroy-plan-${{ inputs.environment }}-${{ github.run_id }}
-          path: destroy-plans/
+          path: environment.tfplan
           retention-days: 1
           if-no-files-found: error
 
@@ -125,7 +80,9 @@ jobs:
     name: Apply destroy (${{ inputs.environment }})
     needs: plan-destroy
     runs-on: ubuntu-latest
-    environment: ${{ needs.plan-destroy.outputs.destroy_shared == 'true' && 'prod' || inputs.environment }}
+    environment: ${{ inputs.environment }}
+    env:
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
 
     steps:
       - name: Checkout repository
@@ -145,45 +102,38 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: destroy-plan-${{ inputs.environment }}-${{ github.run_id }}
-          path: destroy-plans
+          path: .
+
+      - name: Force-delete selected environment ECR repositories
+        env:
+          DESTROY_ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          set -euo pipefail
+
+          project_name="$(awk -F '"' '/^[[:space:]]*project_name[[:space:]]*=/{print $2; exit}' "environments/$DESTROY_ENVIRONMENT.tfvars")"
+          if [[ -z "$project_name" ]]; then
+            echo "Could not read project_name from environments/$DESTROY_ENVIRONMENT.tfvars." >&2
+            exit 1
+          fi
+
+          for service in frontend backend; do
+            repository_name="${project_name}-${DESTROY_ENVIRONMENT}-${service}"
+            if repository_description="$(aws ecr describe-repositories --repository-names "$repository_name" --output json 2>&1)"; then
+              aws ecr delete-repository --repository-name "$repository_name" --force
+            elif grep -Fq "RepositoryNotFoundException" <<< "$repository_description"; then
+              echo "ECR repository $repository_name is already absent."
+            else
+              printf '%s\n' "$repository_description" >&2
+              exit 1
+            fi
+          done
 
       - name: Apply reviewed destroy plan
         env:
           DESTROY_ENVIRONMENT: ${{ inputs.environment }}
-          DESTROY_SHARED: ${{ needs.plan-destroy.outputs.destroy_shared }}
         run: |
           set -euo pipefail
-
-          apply_environment() {
-            local environment="$1"
-            local terraform_dir="environments/$environment"
-
-            terraform -chdir="$terraform_dir" init -input=false
-            terraform -chdir="$terraform_dir" apply -input=false \
-              "$GITHUB_WORKSPACE/destroy-plans/$environment.tfplan"
-          }
-
-          apply_environment "$DESTROY_ENVIRONMENT"
-          if [[ "$DESTROY_SHARED" == "true" ]]; then
-            terraform init -input=false
-
-            project_name="$(awk -F '"' '/^[[:space:]]*project_name[[:space:]]*=/{print $2; exit}' environments/shared.tfvars)"
-            if [[ -z "$project_name" ]]; then
-              echo "Could not read project_name from environments/shared.tfvars." >&2
-              exit 1
-            fi
-
-            for service in frontend backend; do
-              repository_name="${project_name}-${service}"
-              if repository_description="$(aws ecr describe-repositories --repository-names "$repository_name" --output json 2>&1)"; then
-                aws ecr delete-repository --repository-name "$repository_name" --force
-              elif grep -Fq "RepositoryNotFoundException" <<< "$repository_description"; then
-                echo "ECR repository $repository_name is already absent."
-              else
-                printf '%s\n' "$repository_description" >&2
-                exit 1
-              fi
-            done
-
-            terraform apply -input=false "$GITHUB_WORKSPACE/destroy-plans/shared.tfplan"
-          fi
+          terraform_directory="environments/$DESTROY_ENVIRONMENT"
+          terraform -chdir="$terraform_directory" init -input=false
+          terraform -chdir="$terraform_directory" apply -input=false \
+            "$GITHUB_WORKSPACE/environment.tfplan"

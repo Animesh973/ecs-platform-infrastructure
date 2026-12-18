@@ -1,7 +1,7 @@
 locals {
   environments = {
     (var.environment) = {
-      security_group_id = var.environment == "dev" ? var.dev_app_sg_id : var.prod_app_sg_id
+      security_group_id = var.app_security_group_id
     }
   }
 

@@ -1,77 +1,67 @@
-# Veridox Terraform ownership and deployment
+# Veridox Terraform infrastructure
 
-The root Terraform configuration owns shared resources only: the VPC and subnets,
-security groups, SSM endpoints, ECR repositories, EFS/access points, Golden AMI
-builder, patch management, and alert topic. Its existing S3 state key remains
-`ecs-platform/terraform.tfstate`.
+DEV and PROD are self-contained Terraform stacks with independent S3 state
+keys:
 
-The `environments/dev` and `environments/prod` roots each own only that
-environment's ALB, app IAM role, launch template/ASG, scaling policies,
-deployment parameters, and monitoring. Their state keys are
-`ecs-platform/dev.tfstate` and `ecs-platform/prod.tfstate`; each reads shared
-outputs through `terraform_remote_state`. Do not run both environment configs
-against the same key or put environment resources back into the shared root.
+- DEV: `ecs-platform/dev.tfstate`
+- PROD: `ecs-platform/prod.tfstate`
 
-The legacy shared state was empty when inspected, so no Terraform state move is
-currently required. If a non-empty state is discovered before the first apply,
-stop and inventory it before applying: keep shared resource addresses in the
-shared state and move each environment's existing `module.alb`,
-`module.iam`, `module.ec2_asg`, `module.autoscaling`, and
-`module.monitoring` instances into that environment's state with
-`terraform state mv` between backed-up state files. Verify the source and
-destination `terraform state list` results and plans before any apply; never
-apply the old combined configuration after splitting ownership.
+Each environment owns its VPC, subnets, NAT gateway, security groups, SSM
+endpoints, ECR repositories, EFS filesystem and access point, Golden AMI
+builder, patch management, alert topic, ALB, EC2 Auto Scaling Group, and
+monitoring. Destroying one environment does not inspect or destroy the other.
+Because EFS is now environment-specific, DEV and PROD do not share PDF storage.
 
-For a new deployment, dispatch this workflow once with `shared` first so its
-outputs exist. Then run `dev` as needed. `push` and pull requests only operate
-on dev (pull requests only plan). Production is planned/applied only by an
-explicit `workflow_dispatch` selecting `prod`; the apply job uses the GitHub
-`prod` environment and waits for its required reviewers.
+The independent stacks are simpler to deploy and destroy, but duplicate
+resources and increase AWS costs. In particular, each environment has its own
+NAT gateway, EFS filesystem, interface endpoints, and AMI pipeline. The state
+bucket `demo-bucket-vk-18` is retained.
 
-Dev starts with two active app instances in the private subnets and can scale
-to three. Production also starts with two active app instances and can scale
-to five. Both environments use the same Golden AMI via their launch templates.
-The instances mount their environment-specific EFS access point at
-`/mnt/veridox/pdfs`. The local MongoDB Compose service is profile-gated and is
-not started by the EC2 bootstrap.
+## Deploying
 
-The ALB checks the Spring Boot readiness probe through the frontend at
-`/actuator/health/readiness`. The probe waits for application startup but does
-not make Auto Scaling replace an EC2 instance solely because an external
-dependency such as MongoDB is unavailable. The ASG allows 10 minutes for
-instance bootstrap before ELB health failures can trigger replacement.
+The `Terraform Infrastructure CI/CD` workflow accepts `dev` or `prod` for a
+manual dispatch. Pushes to `main` continue to plan and apply DEV; PROD requires
+an explicit dispatch and uses the protected `prod` GitHub Environment.
 
-## Destroying infrastructure
+Set the repository Actions secret `ALERT_EMAIL` to the address that should
+receive CloudWatch alarm notifications. The environment roots pass their own
+ECR repository names to SSM, so the application deployment workflow continues
+to publish to the selected environment's repositories.
 
-The manually dispatched `terraform-destroy.yml` workflow accepts only `dev` or
-`prod`. It destroys the selected environment first and checks the other
-environment's Terraform state. If the other state still has managed resources,
-the shared VPC, ECR, and EFS are retained so the remaining environment keeps
-working. When the other state is empty, the workflow also plans and destroys
-the shared resources, including ECR images and EFS with all uploaded PDFs. The
-S3 Terraform state bucket is intentionally retained.
+## Moving from the former shared stack
 
-The workflow displays its plans before apply. Configure required reviewers on
-the protected `prod` GitHub Environment: it is used for PROD destroys and also
-for any run that will destroy shared resources. After approval, it force-deletes
-the project's ECR repositories before applying the shared Terraform destroy
-plan, so repositories containing images do not block teardown.
+The old root configuration and state key `ecs-platform/terraform.tfstate` are
+retained for inspecting or cleaning up resources from the previous layout, but
+new environment workflows no longer use them. Before deploying the new
+environment roots, inspect the old shared state. If it still contains managed
+resources, review and clean it up separately; do not apply the new stacks
+blindly alongside the old resources.
 
-For local use, the scripts display the AWS account and plans, then require an
-account-specific confirmation phrase. When shared resources are included, the
-phrase explicitly says `AND SHARED`:
+The first environment plan may replace resources that previously depended on
+the shared VPC, and the new EFS filesystems do not copy existing PDFs. Review
+the complete plan and preserve any data that must be kept before applying.
+Terraform state files should be backed up before any state migration or
+destruction.
+
+## Destroying an environment
+
+Run the manually dispatched `Destroy Terraform Environment` workflow and
+select `dev` or `prod`. It plans and removes only the selected environment.
+The protected DEV/PROD GitHub Environment controls approval. The plan includes
+that environment's networking, ECR repositories and images, EFS filesystem
+and uploaded PDFs, and application resources. The state bucket remains.
+
+For local use, the scripts display the account and plan, then require an
+account-specific confirmation phrase:
 
 ```bash
-bash scripts/terraform-destroy.sh dev
+TF_VAR_alert_email="alerts@example.com" bash scripts/terraform-destroy.sh dev
 ```
 
 ```powershell
+$env:TF_VAR_alert_email = "alerts@example.com"
 .\scripts\terraform-destroy.ps1 -Environment prod
 ```
 
-Configure AWS credentials and Terraform access to the retained state bucket
-before running either script. If the other environment's state is missing or
-unreadable for any reason other than Terraform reporting `No state file was
-found!`, the workflow and scripts stop. A missing state file is treated as
-empty; manually created or otherwise untracked resources are not represented
-in Terraform plans.
+Configure AWS credentials and Terraform access to the state bucket before
+running either script. The legacy shared root is not part of these commands.

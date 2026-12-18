@@ -9,9 +9,10 @@ module "vpc" {
 }
 
 module "security" {
-  source   = "./modules/security"
-  vpc_id   = module.vpc.vpc_id
-  app_port = 80
+  source       = "./modules/security"
+  project_name = var.project_name
+  vpc_id       = module.vpc.vpc_id
+  app_port     = 80
 }
 
 resource "aws_vpc_endpoint" "ssm" {

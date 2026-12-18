@@ -1,5 +1,5 @@
 locals {
-  environments = toset(["dev", "prod"])
+  environments = var.environments
 
   alb_ingress_rules = {
     for pair in flatten([
@@ -36,12 +36,12 @@ locals {
 resource "aws_security_group" "alb" {
   for_each = local.environments
 
-  name        = "veridox-${each.key}-alb-sg"
+  name        = "${var.project_name}-${each.key}-alb-sg"
   description = "Allow public traffic to ${each.key} ALB"
   vpc_id      = var.vpc_id
 
   tags = {
-    Name        = "veridox-${each.key}-alb-sg"
+    Name        = "${var.project_name}-${each.key}-alb-sg"
     Environment = each.key
   }
 }
@@ -50,35 +50,35 @@ resource "aws_security_group" "alb" {
 resource "aws_security_group" "app" {
   for_each = local.environments
 
-  name        = "veridox-${each.key}-app-sg"
+  name        = "${var.project_name}-${each.key}-app-sg"
   description = "Allow traffic only from ${each.key} ALB to ${each.key} EC2 instances"
   vpc_id      = var.vpc_id
 
   tags = {
-    Name        = "veridox-${each.key}-app-sg"
+    Name        = "${var.project_name}-${each.key}-app-sg"
     Environment = each.key
   }
 }
 
 # SSM interface endpoint security group
 resource "aws_security_group" "ssm_endpoint" {
-  name        = "veridox-ssm-endpoint-sg"
+  name        = "${var.project_name}-ssm-endpoint-sg"
   description = "Allow EC2 instances to reach the SSM interface endpoint"
   vpc_id      = var.vpc_id
 
   tags = {
-    Name = "veridox-ssm-endpoint-sg"
+    Name = "${var.project_name}-ssm-endpoint-sg"
   }
 }
 
 # EFS Security Group
 resource "aws_security_group" "efs" {
-  name        = "veridox-efs-sg"
+  name        = "${var.project_name}-efs-sg"
   description = "Allow NFS access from EC2 app instances"
   vpc_id      = var.vpc_id
 
   tags = {
-    Name = "veridox-efs-sg"
+    Name = "${var.project_name}-efs-sg"
   }
 }
 
