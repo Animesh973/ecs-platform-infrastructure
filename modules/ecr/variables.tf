@@ -7,3 +7,9 @@ variable "image_tag_mutability" {
   type        = string
   default     = "MUTABLE"
 }
+
+variable "force_delete_images" {
+  description = "Allow repository deletion when it still contains images"
+  type        = bool
+  default     = false
+}

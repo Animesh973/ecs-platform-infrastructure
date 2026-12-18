@@ -30,3 +30,9 @@ variable "alert_email" {
   description = "Email address for receiving alerts"
   type        = string
 }
+
+variable "force_delete_ecr_images" {
+  description = "Allow the full destroy workflow to delete images with shared ECR repositories"
+  type        = bool
+  default     = false
+}

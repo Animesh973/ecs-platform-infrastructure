@@ -40,3 +40,30 @@ The ALB checks the Spring Boot readiness probe through the frontend at
 not make Auto Scaling replace an EC2 instance solely because an external
 dependency such as MongoDB is unavailable. The ASG allows 10 minutes for
 instance bootstrap before ELB health failures can trigger replacement.
+
+## Destroying infrastructure
+
+The manually dispatched `terraform-destroy.yml` workflow accepts `dev`, `prod`,
+or `all`. The `all` target plans all three Terraform states, then destroys DEV,
+PROD, and finally the shared platform resources (including the VPC, ECR
+repositories and images, and EFS with all uploaded PDFs). The S3 Terraform state
+bucket is intentionally retained. The workflow requires the exact
+`DESTROY-ALL` confirmation and a protected `prod` GitHub Environment approval;
+configure required reviewers for that environment and review the printed plans
+before approving.
+
+For local use, the scripts display the AWS account and plans, then require an
+account-specific confirmation phrase (`DELETE ALL <12-digit-account-id>` for a
+full destroy):
+
+```bash
+bash scripts/terraform-destroy.sh all
+```
+
+```powershell
+.\scripts\terraform-destroy.ps1 -Environment all
+```
+
+The scripts also accept `dev` or `prod` to destroy only that environment.
+Configure AWS credentials and Terraform access to the retained state bucket
+before running either script.

@@ -54,8 +54,9 @@ resource "aws_vpc_endpoint" "ec2_messages" {
 }
 
 module "ecr" {
-  source       = "./modules/ecr"
-  project_name = var.project_name
+  source              = "./modules/ecr"
+  project_name        = var.project_name
+  force_delete_images = var.force_delete_ecr_images
 }
 
 module "efs" {

@@ -1,16 +1,21 @@
-name: Destroy Terraform Environment
+name: Destroy Terraform Platform
 
 on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Environment to destroy
+        description: Destroy one environment or the complete platform
         required: true
         type: choice
         options:
           - dev
           - prod
+          - all
         default: dev
+      confirmation:
+        description: Type DESTROY-DEV, DESTROY-PROD, or DESTROY-ALL to confirm the selected target
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -41,24 +46,70 @@ jobs:
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
 
-      - name: Initialize Terraform
-        run: terraform -chdir="environments/${{ inputs.environment }}" init -input=false
+      - name: Create and display destroy plans
+        env:
+          DESTROY_ENVIRONMENT: ${{ inputs.environment }}
+          DESTROY_CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          set -euo pipefail
 
-      - name: Validate Terraform
-        run: terraform -chdir="environments/${{ inputs.environment }}" validate
+          case "$DESTROY_ENVIRONMENT" in
+            dev) expected_confirmation="DESTROY-DEV" ;;
+            prod) expected_confirmation="DESTROY-PROD" ;;
+            all) expected_confirmation="DESTROY-ALL" ;;
+            *)
+              echo "Unsupported destroy target: $DESTROY_ENVIRONMENT" >&2
+              exit 1
+              ;;
+          esac
 
-      - name: Create destroy plan
-        run: >-
-          terraform -chdir="environments/${{ inputs.environment }}" plan
-          -destroy -input=false -no-color
-          -var-file="../${{ inputs.environment }}.tfvars"
-          -out="tfplan-destroy"
+          if [[ "$DESTROY_CONFIRMATION" != "$expected_confirmation" ]]; then
+            echo "Confirmation must exactly match $expected_confirmation." >&2
+            exit 1
+          fi
+
+          aws sts get-caller-identity --output table
+          plan_dir="$GITHUB_WORKSPACE/destroy-plans"
+          mkdir -p "$plan_dir"
+
+          plan_environment() {
+            local environment="$1"
+            local plan_path="$plan_dir/$environment.tfplan"
+            local terraform_dir="environments/$environment"
+
+            terraform -chdir="$terraform_dir" init -input=false
+            terraform -chdir="$terraform_dir" validate
+            terraform -chdir="$terraform_dir" plan \
+              -destroy -input=false -no-color \
+              -var-file="../$environment.tfvars" \
+              -out="$plan_path"
+            terraform -chdir="$terraform_dir" show -no-color "$plan_path"
+          }
+
+          if [[ "$DESTROY_ENVIRONMENT" == "dev" || "$DESTROY_ENVIRONMENT" == "all" ]]; then
+            plan_environment "dev"
+          fi
+
+          if [[ "$DESTROY_ENVIRONMENT" == "prod" || "$DESTROY_ENVIRONMENT" == "all" ]]; then
+            plan_environment "prod"
+          fi
+
+          if [[ "$DESTROY_ENVIRONMENT" == "all" ]]; then
+            terraform init -input=false
+            terraform validate
+            terraform plan \
+              -destroy -input=false -no-color \
+              -var-file="environments/shared.tfvars" \
+              -var="force_delete_ecr_images=true" \
+              -out="$plan_dir/shared.tfplan"
+            terraform show -no-color "$plan_dir/shared.tfplan"
+          fi
 
       - name: Upload destroy plan
         uses: actions/upload-artifact@v4
         with:
-          name: destroy-plan-${{ inputs.environment }}
-          path: environments/${{ inputs.environment }}/tfplan-destroy
+          name: destroy-plan-${{ inputs.environment }}-${{ github.run_id }}
+          path: destroy-plans/
           retention-days: 1
           if-no-files-found: error
 
@@ -66,7 +117,7 @@ jobs:
     name: Apply destroy (${{ inputs.environment }})
     needs: plan-destroy
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}
+    environment: ${{ inputs.environment == 'all' && 'prod' || inputs.environment }}
 
     steps:
       - name: Checkout repository
@@ -82,14 +133,35 @@ jobs:
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
 
-      - name: Initialize Terraform
-        run: terraform -chdir="environments/${{ inputs.environment }}" init -input=false
-
       - name: Download destroy plan
         uses: actions/download-artifact@v4
         with:
-          name: destroy-plan-${{ inputs.environment }}
-          path: environments/${{ inputs.environment }}
+          name: destroy-plan-${{ inputs.environment }}-${{ github.run_id }}
+          path: destroy-plans
 
       - name: Apply reviewed destroy plan
-        run: terraform -chdir="environments/${{ inputs.environment }}" apply -input=false "tfplan-destroy"
+        env:
+          DESTROY_ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          set -euo pipefail
+
+          apply_environment() {
+            local environment="$1"
+            local terraform_dir="environments/$environment"
+
+            terraform -chdir="$terraform_dir" init -input=false
+            terraform -chdir="$terraform_dir" apply -input=false \
+              "$GITHUB_WORKSPACE/destroy-plans/$environment.tfplan"
+          }
+
+          if [[ "$DESTROY_ENVIRONMENT" == "dev" ]]; then
+            apply_environment "dev"
+          elif [[ "$DESTROY_ENVIRONMENT" == "prod" ]]; then
+            apply_environment "prod"
+          else
+            apply_environment "dev"
+            apply_environment "prod"
+
+            terraform init -input=false
+            terraform apply -input=false "$GITHUB_WORKSPACE/destroy-plans/shared.tfplan"
+          fi
