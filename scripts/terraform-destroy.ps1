@@ -45,6 +45,32 @@ function New-EnvironmentDestroyPlan {
     Invoke-Terraform $terraformDirectory @("show", "-no-color", $PlanPath)
 }
 
+function Remove-SharedEcrRepositories {
+    $projectLine = Get-Content "environments/shared.tfvars" |
+        Where-Object { $_ -match '^\s*project_name\s*=' } |
+        Select-Object -First 1
+    if ($projectLine -notmatch '"([^"]+)"') {
+        throw "Could not read project_name from environments/shared.tfvars."
+    }
+
+    $projectName = $Matches[1]
+    foreach ($service in @("frontend", "backend")) {
+        $repositoryName = "$projectName-$service"
+        $description = & aws ecr describe-repositories --repository-names $repositoryName --output json 2>&1
+        $describeExitCode = $LASTEXITCODE
+        if ($describeExitCode -eq 0) {
+            & aws ecr delete-repository --repository-name $repositoryName --force
+            if ($LASTEXITCODE -ne 0) {
+                throw "Failed to force-delete ECR repository '$repositoryName'."
+            }
+        } elseif (($description -join [System.Environment]::NewLine) -match 'RepositoryNotFoundException') {
+            Write-Host "ECR repository $repositoryName is already absent."
+        } else {
+            throw "Could not inspect ECR repository '$repositoryName': $($description -join [System.Environment]::NewLine)"
+        }
+    }
+}
+
 Push-Location $repoRoot
 try {
     $sharedConfig = Get-Content "environments/shared.tfvars"
@@ -127,6 +153,7 @@ try {
         (Join-Path $planDirectory "$Environment.tfplan")
     )
     if ($destroyShared) {
+        Remove-SharedEcrRepositories
         Invoke-Terraform "." @("apply", "-input=false", (Join-Path $planDirectory "shared.tfplan"))
     }
 } finally {

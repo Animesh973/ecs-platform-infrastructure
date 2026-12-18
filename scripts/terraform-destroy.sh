@@ -105,5 +105,23 @@ fi
 
 terraform -chdir="environments/$target" apply -input=false "$plan_dir/$target.tfplan"
 if [[ "$destroy_shared" == "true" ]]; then
+  project_name="$(awk -F '"' '/^[[:space:]]*project_name[[:space:]]*=/{print $2; exit}' environments/shared.tfvars)"
+  if [[ -z "$project_name" ]]; then
+    echo "Could not read project_name from environments/shared.tfvars." >&2
+    exit 1
+  fi
+
+  for service in frontend backend; do
+    repository_name="${project_name}-${service}"
+    if repository_description="$(aws ecr describe-repositories --repository-names "$repository_name" --output json 2>&1)"; then
+      aws ecr delete-repository --repository-name "$repository_name" --force
+    elif grep -Fq "RepositoryNotFoundException" <<< "$repository_description"; then
+      echo "ECR repository $repository_name is already absent."
+    else
+      printf '%s\n' "$repository_description" >&2
+      exit 1
+    fi
+  done
+
   terraform apply -input=false "$plan_dir/shared.tfplan"
 fi

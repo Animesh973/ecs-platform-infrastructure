@@ -53,7 +53,9 @@ S3 Terraform state bucket is intentionally retained.
 
 The workflow displays its plans before apply. Configure required reviewers on
 the protected `prod` GitHub Environment: it is used for PROD destroys and also
-for any run that will destroy shared resources.
+for any run that will destroy shared resources. After approval, it force-deletes
+the project's ECR repositories before applying the shared Terraform destroy
+plan, so repositories containing images do not block teardown.
 
 For local use, the scripts display the AWS account and plans, then require an
 account-specific confirmation phrase. When shared resources are included, the

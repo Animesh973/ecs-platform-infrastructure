@@ -118,8 +118,7 @@ jobs:
   plan-dev:
     name: Plan DEV
     if: github.event_name == 'pull_request' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'dev')
-    runs-on: ubuntu-latest
-
+    runs-on: [self-hosted, linux, x64, terraform, docker]
     defaults:
       run:
         working-directory: .
@@ -162,7 +161,7 @@ jobs:
     needs: plan-dev
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'dev')
     environment: dev
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, terraform, docker]
 
     defaults:
       run:
@@ -197,7 +196,7 @@ jobs:
   plan-prod:
     name: Plan PROD
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, terraform, docker]
 
     defaults:
       run:
@@ -267,7 +266,7 @@ jobs:
     needs: plan-prod
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'
     environment: prod
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, terraform, docker]
 
     defaults:
       run:
@@ -303,7 +302,7 @@ jobs:
     name: Trigger DEV application pipeline
     needs: apply-dev
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'dev')
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, terraform, docker]
 
     steps:
       - name: Dispatch DEV application workflow
@@ -332,7 +331,7 @@ jobs:
     name: Trigger PROD application pipeline
     needs: apply-prod
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'prod'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, terraform, docker]
 
     steps:
       - name: Dispatch PROD application workflow
