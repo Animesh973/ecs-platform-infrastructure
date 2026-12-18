@@ -78,12 +78,19 @@ try {
 
     $otherTerraformDirectory = "environments/$otherEnvironment"
     Invoke-Terraform $otherTerraformDirectory @("init", "-input=false")
-    $otherResources = & terraform "-chdir=$otherTerraformDirectory" state list
-    if ($LASTEXITCODE -ne 0) {
-        throw "Could not safely read the $otherEnvironment Terraform state; shared resources will not be destroyed."
+    $otherStateOutput = & terraform "-chdir=$otherTerraformDirectory" state list 2>&1
+    $otherStateExitCode = $LASTEXITCODE
+    $otherStateText = $otherStateOutput -join [System.Environment]::NewLine
+    if ($otherStateExitCode -ne 0) {
+        if ($otherStateText -match 'No state file was found!') {
+            Write-Host "$otherEnvironment has no Terraform state file; treating it as empty."
+            $otherStateText = ""
+        } else {
+            throw "Could not safely read the $otherEnvironment Terraform state: $otherStateText"
+        }
     }
 
-    $destroyShared = [string]::IsNullOrWhiteSpace(($otherResources -join "").Trim())
+    $destroyShared = [string]::IsNullOrWhiteSpace($otherStateText.Trim())
     if ($destroyShared) {
         Write-Host "No managed resources remain in $otherEnvironment; shared resources will also be destroyed."
         Write-Warning "This includes the VPC, ECR images, EFS filesystem, and uploaded PDFs."

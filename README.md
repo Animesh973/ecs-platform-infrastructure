@@ -69,4 +69,7 @@ bash scripts/terraform-destroy.sh dev
 
 Configure AWS credentials and Terraform access to the retained state bucket
 before running either script. If the other environment's state is missing or
-unreadable, the scripts stop rather than assuming it is empty.
+unreadable for any reason other than Terraform reporting `No state file was
+found!`, the workflow and scripts stop. A missing state file is treated as
+empty; manually created or otherwise untracked resources are not represented
+in Terraform plans.

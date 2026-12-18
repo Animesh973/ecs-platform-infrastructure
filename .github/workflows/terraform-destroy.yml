@@ -87,7 +87,15 @@ jobs:
 
           other_terraform_dir="environments/$other_environment"
           terraform -chdir="$other_terraform_dir" init -input=false
-          other_resources="$(terraform -chdir="$other_terraform_dir" state list)"
+          if other_resources="$(terraform -chdir="$other_terraform_dir" state list 2>&1)"; then
+            :
+          elif grep -Fq "No state file was found!" <<< "$other_resources"; then
+            echo "$other_environment has no Terraform state file; treating it as empty."
+            other_resources=""
+          else
+            printf '%s\n' "$other_resources" >&2
+            exit 1
+          fi
 
           if [[ -z "$other_resources" ]]; then
             echo "No managed resources remain in $other_environment; shared resources will also be destroyed."
