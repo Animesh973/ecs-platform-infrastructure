@@ -12,11 +12,6 @@ on:
           - prod
           - all
         default: dev
-      confirmation:
-        description: Type DESTROY-DEV, DESTROY-PROD, or DESTROY-ALL to confirm the selected target
-        required: true
-        type: string
-
 permissions:
   contents: read
 
