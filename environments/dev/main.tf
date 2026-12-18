@@ -115,9 +115,9 @@ module "iam" {
 
 module "alb" {
   source = "../../modules/alb"
-  
-  dev_alb_sg_id = module.security.alb_sg_ids["dev"]
-  prod_alb_sg_id = module.security.alb_sg_ids["prod"]
+
+  dev_alb_sg_id     = module.security.alb_sg_ids["dev"]
+  prod_alb_sg_id    = module.security.alb_sg_ids["prod"]
   project_name      = var.project_name
   environment       = var.environment
   vpc_id            = module.vpc.vpc_id
@@ -133,10 +133,10 @@ module "ec2_asg" {
   aws_region    = var.aws_region
   golden_ami_id = module.ami_builder.golden_ami_id
 
-  private_subnet_ids     = module.vpc.private_subnet_ids
-  dev_app_sg_id          = module.security.app_sg_ids["dev"]
-  prod_app_sg_id         = module.security.app_sg_ids["prod"]
-  instance_profile_names = module.iam.ec2_app_instance_profile_names
+  private_subnet_ids      = module.vpc.private_subnet_ids
+  dev_app_sg_id           = module.security.app_sg_ids["dev"]
+  prod_app_sg_id          = module.security.app_sg_ids["prod"]
+  instance_profile_names  = module.iam.ec2_app_instance_profile_names
   target_group_arns       = module.alb.target_group_arns
   frontend_repository_url = module.ecr.frontend_repository_url
   backend_repository_url  = module.ecr.backend_repository_url
