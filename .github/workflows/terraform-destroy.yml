@@ -44,24 +44,16 @@ jobs:
       - name: Create and display destroy plans
         env:
           DESTROY_ENVIRONMENT: ${{ inputs.environment }}
-          DESTROY_CONFIRMATION: ${{ inputs.confirmation }}
         run: |
           set -euo pipefail
 
           case "$DESTROY_ENVIRONMENT" in
-            dev) expected_confirmation="DESTROY-DEV" ;;
-            prod) expected_confirmation="DESTROY-PROD" ;;
-            all) expected_confirmation="DESTROY-ALL" ;;
+            dev|prod|all) ;;
             *)
               echo "Unsupported destroy target: $DESTROY_ENVIRONMENT" >&2
               exit 1
               ;;
           esac
-
-          if [[ "$DESTROY_CONFIRMATION" != "$expected_confirmation" ]]; then
-            echo "Confirmation must exactly match $expected_confirmation." >&2
-            exit 1
-          fi
 
           aws sts get-caller-identity --output table
           plan_dir="$GITHUB_WORKSPACE/destroy-plans"

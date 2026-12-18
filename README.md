@@ -47,10 +47,10 @@ The manually dispatched `terraform-destroy.yml` workflow accepts `dev`, `prod`,
 or `all`. The `all` target plans all three Terraform states, then destroys DEV,
 PROD, and finally the shared platform resources (including the VPC, ECR
 repositories and images, and EFS with all uploaded PDFs). The S3 Terraform state
-bucket is intentionally retained. The workflow requires the exact
-`DESTROY-ALL` confirmation and a protected `prod` GitHub Environment approval;
-configure required reviewers for that environment and review the printed plans
-before approving.
+bucket is intentionally retained. The workflow only asks you to select `dev`,
+`prod`, or `all`; it displays the destroy plan before the apply job. The apply
+job uses the protected `prod` GitHub Environment for `prod` and `all`, so
+configure required reviewers there and review the plans before approving.
 
 For local use, the scripts display the AWS account and plans, then require an
 account-specific confirmation phrase (`DELETE ALL <12-digit-account-id>` for a
