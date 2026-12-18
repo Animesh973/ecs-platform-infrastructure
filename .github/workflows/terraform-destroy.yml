@@ -4,13 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: Destroy one environment or the complete platform
+        description: Destroy DEV or PROD; shared resources are removed after both are empty
         required: true
         type: choice
         options:
           - dev
           - prod
-          - all
         default: dev
 permissions:
   contents: read
@@ -26,6 +25,8 @@ jobs:
   plan-destroy:
     name: Plan destroy (${{ inputs.environment }})
     runs-on: ubuntu-latest
+    outputs:
+      destroy_shared: ${{ steps.create-plans.outputs.destroy_shared }}
 
     steps:
       - name: Checkout repository
@@ -42,22 +43,31 @@ jobs:
         uses: hashicorp/setup-terraform@v3
 
       - name: Create and display destroy plans
+        id: create-plans
         env:
           DESTROY_ENVIRONMENT: ${{ inputs.environment }}
         run: |
           set -euo pipefail
 
           case "$DESTROY_ENVIRONMENT" in
-            dev|prod|all) ;;
+            dev|prod) ;;
             *)
               echo "Unsupported destroy target: $DESTROY_ENVIRONMENT" >&2
               exit 1
               ;;
           esac
 
+          echo "destroy_shared=false" >> "$GITHUB_OUTPUT"
           aws sts get-caller-identity --output table
           plan_dir="$GITHUB_WORKSPACE/destroy-plans"
           mkdir -p "$plan_dir"
+
+          selected_environment="$DESTROY_ENVIRONMENT"
+          if [[ "$selected_environment" == "dev" ]]; then
+            other_environment="prod"
+          else
+            other_environment="dev"
+          fi
 
           plan_environment() {
             local environment="$1"
@@ -73,15 +83,16 @@ jobs:
             terraform -chdir="$terraform_dir" show -no-color "$plan_path"
           }
 
-          if [[ "$DESTROY_ENVIRONMENT" == "dev" || "$DESTROY_ENVIRONMENT" == "all" ]]; then
-            plan_environment "dev"
-          fi
+          plan_environment "$selected_environment"
 
-          if [[ "$DESTROY_ENVIRONMENT" == "prod" || "$DESTROY_ENVIRONMENT" == "all" ]]; then
-            plan_environment "prod"
-          fi
+          other_terraform_dir="environments/$other_environment"
+          terraform -chdir="$other_terraform_dir" init -input=false
+          other_resources="$(terraform -chdir="$other_terraform_dir" state list)"
 
-          if [[ "$DESTROY_ENVIRONMENT" == "all" ]]; then
+          if [[ -z "$other_resources" ]]; then
+            echo "No managed resources remain in $other_environment; shared resources will also be destroyed."
+            echo "WARNING: this includes the VPC, ECR images, EFS filesystem, and uploaded PDFs."
+            echo "destroy_shared=true" >> "$GITHUB_OUTPUT"
             terraform init -input=false
             terraform validate
             terraform plan \
@@ -90,6 +101,8 @@ jobs:
               -var="force_delete_ecr_images=true" \
               -out="$plan_dir/shared.tfplan"
             terraform show -no-color "$plan_dir/shared.tfplan"
+          else
+            echo "$other_environment still has Terraform-managed resources; shared resources will be retained."
           fi
 
       - name: Upload destroy plan
@@ -104,7 +117,7 @@ jobs:
     name: Apply destroy (${{ inputs.environment }})
     needs: plan-destroy
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment == 'all' && 'prod' || inputs.environment }}
+    environment: ${{ needs.plan-destroy.outputs.destroy_shared == 'true' && 'prod' || inputs.environment }}
 
     steps:
       - name: Checkout repository
@@ -129,6 +142,7 @@ jobs:
       - name: Apply reviewed destroy plan
         env:
           DESTROY_ENVIRONMENT: ${{ inputs.environment }}
+          DESTROY_SHARED: ${{ needs.plan-destroy.outputs.destroy_shared }}
         run: |
           set -euo pipefail
 
@@ -141,14 +155,8 @@ jobs:
               "$GITHUB_WORKSPACE/destroy-plans/$environment.tfplan"
           }
 
-          if [[ "$DESTROY_ENVIRONMENT" == "dev" ]]; then
-            apply_environment "dev"
-          elif [[ "$DESTROY_ENVIRONMENT" == "prod" ]]; then
-            apply_environment "prod"
-          else
-            apply_environment "dev"
-            apply_environment "prod"
-
+          apply_environment "$DESTROY_ENVIRONMENT"
+          if [[ "$DESTROY_SHARED" == "true" ]]; then
             terraform init -input=false
             terraform apply -input=false "$GITHUB_WORKSPACE/destroy-plans/shared.tfplan"
           fi

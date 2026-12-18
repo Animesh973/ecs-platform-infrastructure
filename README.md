@@ -43,27 +43,30 @@ instance bootstrap before ELB health failures can trigger replacement.
 
 ## Destroying infrastructure
 
-The manually dispatched `terraform-destroy.yml` workflow accepts `dev`, `prod`,
-or `all`. The `all` target plans all three Terraform states, then destroys DEV,
-PROD, and finally the shared platform resources (including the VPC, ECR
-repositories and images, and EFS with all uploaded PDFs). The S3 Terraform state
-bucket is intentionally retained. The workflow only asks you to select `dev`,
-`prod`, or `all`; it displays the destroy plan before the apply job. The apply
-job uses the protected `prod` GitHub Environment for `prod` and `all`, so
-configure required reviewers there and review the plans before approving.
+The manually dispatched `terraform-destroy.yml` workflow accepts only `dev` or
+`prod`. It destroys the selected environment first and checks the other
+environment's Terraform state. If the other state still has managed resources,
+the shared VPC, ECR, and EFS are retained so the remaining environment keeps
+working. When the other state is empty, the workflow also plans and destroys
+the shared resources, including ECR images and EFS with all uploaded PDFs. The
+S3 Terraform state bucket is intentionally retained.
+
+The workflow displays its plans before apply. Configure required reviewers on
+the protected `prod` GitHub Environment: it is used for PROD destroys and also
+for any run that will destroy shared resources.
 
 For local use, the scripts display the AWS account and plans, then require an
-account-specific confirmation phrase (`DELETE ALL <12-digit-account-id>` for a
-full destroy):
+account-specific confirmation phrase. When shared resources are included, the
+phrase explicitly says `AND SHARED`:
 
 ```bash
-bash scripts/terraform-destroy.sh all
+bash scripts/terraform-destroy.sh dev
 ```
 
 ```powershell
-.\scripts\terraform-destroy.ps1 -Environment all
+.\scripts\terraform-destroy.ps1 -Environment prod
 ```
 
-The scripts also accept `dev` or `prod` to destroy only that environment.
 Configure AWS credentials and Terraform access to the retained state bucket
-before running either script.
+before running either script. If the other environment's state is missing or
+unreadable, the scripts stop rather than assuming it is empty.

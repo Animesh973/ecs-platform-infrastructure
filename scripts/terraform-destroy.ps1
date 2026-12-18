@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet("dev", "prod", "all")]
+    [ValidateSet("dev", "prod")]
     [string]$Environment
 )
 
@@ -71,18 +71,22 @@ try {
     Write-Host "AWS account: $accountId"
     Write-Host "AWS region:  $env:AWS_REGION"
     Write-Host "Destroy target: $Environment"
-    if ($Environment -eq "all") {
-        Write-Warning "This removes DEV, PROD, shared infrastructure, ECR images, and EFS uploaded PDFs."
-        Write-Host "The S3 Terraform state bucket is retained."
+    Write-Host "The S3 Terraform state bucket is retained."
+
+    $otherEnvironment = if ($Environment -eq "dev") { "prod" } else { "dev" }
+    New-EnvironmentDestroyPlan $Environment (Join-Path $planDirectory "$Environment.tfplan")
+
+    $otherTerraformDirectory = "environments/$otherEnvironment"
+    Invoke-Terraform $otherTerraformDirectory @("init", "-input=false")
+    $otherResources = & terraform "-chdir=$otherTerraformDirectory" state list
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not safely read the $otherEnvironment Terraform state; shared resources will not be destroyed."
     }
 
-    if ($Environment -in @("dev", "all")) {
-        New-EnvironmentDestroyPlan "dev" (Join-Path $planDirectory "dev.tfplan")
-    }
-    if ($Environment -in @("prod", "all")) {
-        New-EnvironmentDestroyPlan "prod" (Join-Path $planDirectory "prod.tfplan")
-    }
-    if ($Environment -eq "all") {
+    $destroyShared = [string]::IsNullOrWhiteSpace(($otherResources -join "").Trim())
+    if ($destroyShared) {
+        Write-Host "No managed resources remain in $otherEnvironment; shared resources will also be destroyed."
+        Write-Warning "This includes the VPC, ECR images, EFS filesystem, and uploaded PDFs."
         Invoke-Terraform "." @("init", "-input=false")
         Invoke-Terraform "." @("validate")
         Invoke-Terraform "." @(
@@ -95,25 +99,27 @@ try {
             "-out=$(Join-Path $planDirectory 'shared.tfplan')"
         )
         Invoke-Terraform "." @("show", "-no-color", (Join-Path $planDirectory "shared.tfplan"))
+    } else {
+        Write-Host "$otherEnvironment still has Terraform-managed resources; shared resources will be retained."
     }
 
-    switch ($Environment) {
-        "dev" { $confirmation = "DELETE DEV $accountId" }
-        "prod" { $confirmation = "DELETE PROD $accountId" }
-        "all" { $confirmation = "DELETE ALL $accountId" }
+    $targetLabel = $Environment.ToUpperInvariant()
+    if ($destroyShared) {
+        $confirmation = "DELETE $targetLabel AND SHARED $accountId"
+    } else {
+        $confirmation = "DELETE $targetLabel $accountId"
     }
     $typedConfirmation = Read-Host "Type '$confirmation' to apply the destroy plan"
     if ($typedConfirmation -cne $confirmation) {
         throw "Confirmation did not match; no resources were destroyed."
     }
 
-    if ($Environment -eq "dev") {
-        Invoke-Terraform "environments/dev" @("apply", "-input=false", (Join-Path $planDirectory "dev.tfplan"))
-    } elseif ($Environment -eq "prod") {
-        Invoke-Terraform "environments/prod" @("apply", "-input=false", (Join-Path $planDirectory "prod.tfplan"))
-    } else {
-        Invoke-Terraform "environments/dev" @("apply", "-input=false", (Join-Path $planDirectory "dev.tfplan"))
-        Invoke-Terraform "environments/prod" @("apply", "-input=false", (Join-Path $planDirectory "prod.tfplan"))
+    Invoke-Terraform "environments/$Environment" @(
+        "apply",
+        "-input=false",
+        (Join-Path $planDirectory "$Environment.tfplan")
+    )
+    if ($destroyShared) {
         Invoke-Terraform "." @("apply", "-input=false", (Join-Path $planDirectory "shared.tfplan"))
     }
 } finally {

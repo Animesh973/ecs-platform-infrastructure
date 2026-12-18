@@ -2,18 +2,24 @@
 set -euo pipefail
 
 if [[ $# -ne 1 ]]; then
-  echo "Usage: $0 dev|prod|all" >&2
+  echo "Usage: $0 dev|prod" >&2
   exit 2
 fi
 
 target="$1"
 case "$target" in
-  dev|prod|all) ;;
+  dev|prod) ;;
   *)
-    echo "Target must be dev, prod, or all." >&2
+    echo "Target must be dev or prod." >&2
     exit 2
     ;;
 esac
+
+if [[ "$target" == "dev" ]]; then
+  other_environment="prod"
+else
+  other_environment="dev"
+fi
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
@@ -34,19 +40,10 @@ fi
 plan_dir="$(mktemp -d)"
 trap 'rm -rf -- "$plan_dir"' EXIT
 
-case "$target" in
-  dev) confirmation="DELETE DEV $account_id" ;;
-  prod) confirmation="DELETE PROD $account_id" ;;
-  all) confirmation="DELETE ALL $account_id" ;;
-esac
-
 echo "AWS account: $account_id"
 echo "AWS region:  $AWS_REGION"
 echo "Destroy target: $target"
-if [[ "$target" == "all" ]]; then
-  echo "WARNING: this removes DEV, PROD, shared infrastructure, ECR images, and EFS uploaded PDFs."
-  echo "The S3 Terraform state bucket is retained."
-fi
+echo "The S3 Terraform state bucket is retained."
 
 plan_environment() {
   local environment="$1"
@@ -62,15 +59,17 @@ plan_environment() {
   terraform -chdir="$terraform_dir" show -no-color "$plan_path"
 }
 
-if [[ "$target" == "dev" || "$target" == "all" ]]; then
-  plan_environment "dev"
-fi
+plan_environment "$target"
 
-if [[ "$target" == "prod" || "$target" == "all" ]]; then
-  plan_environment "prod"
-fi
+other_terraform_dir="environments/$other_environment"
+terraform -chdir="$other_terraform_dir" init -input=false
+other_resources="$(terraform -chdir="$other_terraform_dir" state list)"
+destroy_shared=false
 
-if [[ "$target" == "all" ]]; then
+if [[ -z "$other_resources" ]]; then
+  destroy_shared=true
+  echo "No managed resources remain in $other_environment; shared resources will also be destroyed."
+  echo "WARNING: this includes the VPC, ECR images, EFS filesystem, and uploaded PDFs."
   terraform init -input=false
   terraform validate
   terraform plan \
@@ -79,6 +78,15 @@ if [[ "$target" == "all" ]]; then
     -var="force_delete_ecr_images=true" \
     -out="$plan_dir/shared.tfplan"
   terraform show -no-color "$plan_dir/shared.tfplan"
+else
+  echo "$other_environment still has Terraform-managed resources; shared resources will be retained."
+fi
+
+target_label="$(printf '%s' "$target" | tr '[:lower:]' '[:upper:]')"
+if [[ "$destroy_shared" == "true" ]]; then
+  confirmation="DELETE $target_label AND SHARED $account_id"
+else
+  confirmation="DELETE $target_label $account_id"
 fi
 
 read -r -p "Type '$confirmation' to apply the destroy plan: " typed_confirmation
@@ -87,17 +95,7 @@ if [[ "$typed_confirmation" != "$confirmation" ]]; then
   exit 1
 fi
 
-apply_environment() {
-  local environment="$1"
-  terraform -chdir="environments/$environment" apply -input=false "$plan_dir/$environment.tfplan"
-}
-
-if [[ "$target" == "dev" ]]; then
-  apply_environment "dev"
-elif [[ "$target" == "prod" ]]; then
-  apply_environment "prod"
-else
-  apply_environment "dev"
-  apply_environment "prod"
+terraform -chdir="environments/$target" apply -input=false "$plan_dir/$target.tfplan"
+if [[ "$destroy_shared" == "true" ]]; then
   terraform apply -input=false "$plan_dir/shared.tfplan"
 fi
