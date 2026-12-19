@@ -148,16 +148,17 @@ module "ec2_asg" {
   max_capacity     = { (var.environment) = var.max_capacity }
 }
 
-module "autoscaling" {
-  source = "../../modules/auto-scaling"
-
-  environment = var.environment
-  asg_names   = module.ec2_asg.asg_names
-  alb_resource_labels = {
-    (var.environment) = "${module.alb.alb_arn_suffixes[var.environment]}/${module.alb.target_group_arn_suffixes[var.environment]}"
-  }
-  cpu_target = 60
-}
+# Temporarily disable dynamic scale-in/scale-out policies.
+# module "autoscaling" {
+#   source = "../../modules/auto-scaling"
+#
+#   environment = var.environment
+#   asg_names   = module.ec2_asg.asg_names
+#   alb_resource_labels = {
+#     (var.environment) = "${module.alb.alb_arn_suffixes[var.environment]}/${module.alb.target_group_arn_suffixes[var.environment]}"
+#   }
+#   cpu_target = 60
+# }
 
 module "monitoring" {
   source = "../../modules/cloudwatch"
