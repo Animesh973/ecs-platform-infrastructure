@@ -145,7 +145,7 @@ resource "aws_vpc_security_group_egress_rule" "app_to_efs" {
   ip_protocol                  = "tcp"
 }
 
-# EC2 App Outbound (HTTPS for AWS APIs/ECR/SSM/Groq/Brevo/OAuth, HTTP for OS repos, 27017 for MongoDB Atlas)
+# EC2 App Outbound (HTTPS for AWS APIs/ECR/SSM/Groq/SNS/OAuth, HTTP for OS repos, 27017 for MongoDB Atlas)
 resource "aws_vpc_security_group_egress_rule" "app_outbound" {
   for_each = local.app_egress_rules
 
