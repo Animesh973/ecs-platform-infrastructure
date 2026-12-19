@@ -86,7 +86,7 @@ variable "max_capacity" {
   type        = map(number)
   default = {
     dev  = 3
-    prod = 5
+    prod = 3
   }
 }
 

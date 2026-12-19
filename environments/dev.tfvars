@@ -16,4 +16,4 @@ private_subnet_cidrs = [
 
 min_capacity     = 2
 desired_capacity = 2
-max_capacity     = 2
+max_capacity     = 3

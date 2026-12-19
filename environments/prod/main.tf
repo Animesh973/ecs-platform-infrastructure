@@ -148,7 +148,7 @@ module "ec2_asg" {
   max_capacity     = { (var.environment) = var.max_capacity }
 }
 
-# Temporarily disable dynamic scale-in/scale-out policies.
+# Keep CPU/request-based scaling disabled; unhealthy-target failover is handled by monitoring.
 # module "autoscaling" {
 #   source = "../../modules/auto-scaling"
 #

@@ -168,3 +168,33 @@ resource "aws_cloudwatch_metric_alarm" "alb_unhealthy_targets" {
   alarm_actions      = [var.sns_topic_arn]
   ok_actions         = [var.sns_topic_arn]
 }
+
+resource "aws_autoscaling_policy" "no_healthy_alb_targets" {
+  name                   = "${var.project_name}-${var.environment}-scale-out-no-healthy-targets"
+  autoscaling_group_name = var.asg_name
+  adjustment_type        = "ChangeInCapacity"
+  scaling_adjustment     = 1
+  cooldown               = 300
+}
+
+resource "aws_cloudwatch_metric_alarm" "no_healthy_alb_targets" {
+  alarm_name          = "${var.project_name}-${var.environment}-alb-no-healthy-targets"
+  alarm_description   = "No healthy ALB targets; add one EC2 instance to the Auto Scaling Group"
+  comparison_operator = "LessThanThreshold"
+
+  evaluation_periods  = 2
+  datapoints_to_alarm = 2
+  period              = 60
+  metric_name         = "HealthyHostCount"
+  namespace           = "AWS/ApplicationELB"
+  statistic           = "Minimum"
+  threshold           = 1
+
+  dimensions = {
+    LoadBalancer = var.alb_arn_suffix
+    TargetGroup  = var.target_group_arn_suffix
+  }
+
+  treat_missing_data = "notBreaching"
+  alarm_actions      = [aws_autoscaling_policy.no_healthy_alb_targets.arn]
+}

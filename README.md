@@ -28,6 +28,14 @@ receive CloudWatch alarm notifications. The environment roots pass their own
 ECR repository names to SSM, so the application deployment workflow continues
 to publish to the selected environment's repositories.
 
+Each environment starts with two EC2 instances and allows a maximum of three.
+If the ALB target group reports no healthy targets for two consecutive
+one-minute periods, a CloudWatch alarm increases the Auto Scaling Group's
+desired capacity by one. The ALB routes requests to healthy registered targets.
+The third instance remains after recovery; reduce the desired capacity to two
+manually if you want to scale back in. This failover alarm is separate from the
+disabled instance-refresh and CPU/request-based scaling policies.
+
 ## Moving from the former shared stack
 
 The old root configuration and state key `ecs-platform/terraform.tfstate` are
