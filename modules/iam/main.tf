@@ -91,11 +91,6 @@ resource "aws_iam_role_policy" "ec2_app_access" {
           var.efs_file_system_arn,
           var.efs_access_point_arns[each.key]
         ]
-      },
-      {
-        Effect   = "Allow"
-        Action   = ["sns:Publish"]
-        Resource = "*"
       }
     ]
   })
